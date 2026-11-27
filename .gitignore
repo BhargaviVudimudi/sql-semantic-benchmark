@@ -1,0 +1,10 @@
+# Rebuilt by 01_load.py from the benchmark CSVs.
+*.duckdb
+
+# The benchmark data belongs to data.world and is cloned, not vendored here.
+cwd-benchmark-data/
+
+__pycache__/
+*.pyc
+.venv/
+venv/

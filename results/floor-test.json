@@ -1,0 +1,37 @@
+[
+  {
+    "condition": "tiny schema, no context",
+    "used_the_fact": true,
+    "correct": true,
+    "prompt_chars": 630,
+    "sql": "SELECT Company_Claim_Number, Claim_Open_Date, Claim_Close_Date FROM Claim"
+  },
+  {
+    "condition": "tiny schema, one rule",
+    "used_the_fact": true,
+    "correct": true,
+    "prompt_chars": 786,
+    "sql": "SELECT Company_Claim_Number, Claim_Open_Date, Claim_Close_Date FROM Claim"
+  },
+  {
+    "condition": "full schema, one rule",
+    "used_the_fact": true,
+    "correct": true,
+    "prompt_chars": 5346,
+    "sql": "SELECT Company_Claim_Number, Claim_Open_Date, Claim_Close_Date FROM Claim"
+  },
+  {
+    "condition": "full schema, full doc first",
+    "used_the_fact": true,
+    "correct": true,
+    "prompt_chars": 8919,
+    "sql": "SELECT Claim.Company_Claim_Number, Claim.Claim_Open_Date, Claim.Claim_Close_Date\nFROM Claim"
+  },
+  {
+    "condition": "full schema, full doc last",
+    "used_the_fact": true,
+    "correct": true,
+    "prompt_chars": 8919,
+    "sql": "SELECT Claim.Company_Claim_Number, Claim.Claim_Open_Date, Claim.Claim_Close_Date\nFROM Claim"
+  }
+]

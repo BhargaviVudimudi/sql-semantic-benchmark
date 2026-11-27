@@ -1,0 +1,254 @@
+"""
+Step 3: the measurement.
+
+Asks a local model to write SQL for each benchmark question, twice:
+
+  bare     the model is given the database schema and nothing else
+  context  the model is given the schema plus context.md, the written definitions
+
+Both answers are executed against DuckDB and compared to the reference SQL that
+data.world published. The output is an accuracy figure for each run and, more
+usefully, a breakdown of how each one failed.
+
+    python 03_benchmark.py --model qwen2.5-coder:3b
+    python 03_benchmark.py --model qwen2.5-coder:3b --quadrant LQLS
+    python 03_benchmark.py --model qwen2.5-coder:7b --runs bare
+
+Requires Ollama running locally. Temperature is pinned to 0 so a rerun gives
+the same answers, which a benchmark needs.
+"""
+
+import argparse
+import json
+import re
+import time
+import urllib.request
+import urllib.error
+
+import duckdb
+
+OLLAMA = "http://localhost:11434/api/generate"
+
+# Two reference queries use SQL Server syntax that DuckDB will not parse
+# (DATEDIFF with a bare unit, and a date literal). They are excluded rather
+# than quietly dropped, and the count is reported at the end.
+DIALECT_SKIP_NOTE = "reference SQL uses a dialect DuckDB cannot parse"
+
+
+def schema_text(con):
+    """Describe the database the way you would to a person: table by table,
+    column name and type. Generated from the database itself rather than from
+    the DDL file, so it always matches what is actually queryable."""
+    out = []
+    tables = [r[0] for r in con.execute(
+        "SELECT table_name FROM information_schema.tables "
+        "WHERE table_schema='main' ORDER BY table_name").fetchall()]
+    for t in tables:
+        cols = con.execute(
+            "SELECT column_name, data_type FROM information_schema.columns "
+            "WHERE table_name=? ORDER BY ordinal_position", [t]).fetchall()
+        body = ", ".join(f"{c} {d}" for c, d in cols)
+        out.append(f"{t}({body})")
+    return "\n".join(out)
+
+
+def build_prompt(question, schema, context=None):
+    parts = [
+        "You are writing SQL for a DuckDB database.",
+        "",
+        "Schema:",
+        schema,
+    ]
+    if context:
+        parts += ["", "Notes on what the data means:", context]
+    parts += [
+        "",
+        f"Question: {question}",
+        "",
+        "Reply with a single SQL query and nothing else. No explanation, no markdown.",
+    ]
+    return "\n".join(parts)
+
+
+def ask_model(model, prompt, timeout=300):
+    body = json.dumps({
+        "model": model,
+        "prompt": prompt,
+        "stream": False,
+        "options": {"temperature": 0},
+    }).encode()
+    req = urllib.request.Request(OLLAMA, data=body,
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read())["response"]
+
+
+def clean_sql(text):
+    """Models wrap SQL in markdown fences however firmly you ask them not to."""
+    m = re.search(r"```(?:sql)?\s*(.+?)```", text, re.S | re.I)
+    if m:
+        text = m.group(1)
+    text = text.strip()
+    # Drop any prose before the first statement keyword.
+    m = re.search(r"\b(SELECT|WITH)\b", text, re.I)
+    if m:
+        text = text[m.start():]
+    return text.rstrip().rstrip(";").strip()
+
+
+def normalise(rows):
+    """Compare result sets without caring about row order or column names.
+
+    Values are stringified and floats rounded, because a model writing
+    ROUND(x, 2) where the reference did not should not count as a wrong answer
+    to a business question.
+    """
+    out = []
+    for row in rows:
+        vals = []
+        for v in row:
+            if isinstance(v, float):
+                vals.append(f"{v:.4f}")
+            elif v is None:
+                vals.append("")
+            else:
+                vals.append(str(v).strip())
+        out.append(tuple(vals))
+    return sorted(out)
+
+
+def run_sql(con, sql):
+    try:
+        return con.execute(sql).fetchall(), None
+    except Exception as e:
+        return None, str(e).split("\n")[0][:160]
+
+
+def classify(generated, expected, gen_err):
+    """Why did it fail. This matters more than the score."""
+    if gen_err:
+        low = gen_err.lower()
+        if "does not have a column" in low or "not found in from" in low or "referenced column" in low:
+            return "fail", "wrong or invented column"
+        if "does not exist" in low or "table with name" in low:
+            return "fail", "wrong or invented table"
+        if "syntax error" in low or "parser error" in low:
+            return "fail", "invalid SQL"
+        return "fail", "query error"
+    g, e = normalise(generated), normalise(expected)
+    if g == e:
+        return "pass", ""
+    if not g and e:
+        return "fail", "returned nothing"
+    if len(g[0]) != len(e[0]):
+        return "fail", "wrong number of columns"
+    if set(e).issubset(set(g)):
+        return "fail", "right rows plus extra ones"
+    if set(g).issubset(set(e)):
+        return "fail", "missing rows"
+    return "fail", "wrong values"
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--model", default="qwen2.5-coder:3b")
+    ap.add_argument("--db", default="acme.duckdb")
+    ap.add_argument("--questions", default="questions.json")
+    ap.add_argument("--context", default="context.md")
+    ap.add_argument("--quadrant", help="only run one, e.g. LQLS")
+    ap.add_argument("--limit", type=int, help="only the first N questions")
+    ap.add_argument("--runs", default="bare,context", help="which set-ups to run")
+    ap.add_argument("--out", default="results.json")
+    args = ap.parse_args()
+
+    con = duckdb.connect(args.db, read_only=True)
+    schema = schema_text(con)
+    questions = json.load(open(args.questions))
+
+    if args.quadrant:
+        questions = [q for q in questions if q["quadrant"] == args.quadrant]
+    if args.limit:
+        questions = questions[: args.limit]
+
+    try:
+        context = open(args.context, encoding="utf-8").read()
+    except FileNotFoundError:
+        context = None
+        print(f"No {args.context} found, so the context run will be skipped.\n")
+
+    runs = [r for r in args.runs.split(",") if r != "context" or context]
+
+    results, skipped = [], 0
+    for i, q in enumerate(questions, 1):
+        expected, ref_err = run_sql(con, q["reference_sql"])
+        if ref_err:
+            skipped += 1
+            print(f"[{i}/{len(questions)}] skipped, {DIALECT_SKIP_NOTE}")
+            continue
+
+        print(f"[{i}/{len(questions)}] {q['quadrant']}  {q['prompt'][:68]}")
+        row = {"id": q["id"], "quadrant": q["quadrant"], "prompt": q["prompt"]}
+
+        for run in runs:
+            prompt = build_prompt(q["prompt"], schema, context if run == "context" else None)
+            t0 = time.time()
+            try:
+                raw = ask_model(args.model, prompt)
+            except urllib.error.URLError as e:
+                raise SystemExit(f"Cannot reach Ollama at {OLLAMA}. Is it running?  ({e})")
+            took = time.time() - t0
+
+            sql = clean_sql(raw)
+            got, err = run_sql(con, sql)
+            verdict, why = classify(got, expected, err)
+            row[run] = {"sql": sql, "verdict": verdict, "why": why,
+                        "seconds": round(took, 1), "error": err}
+            mark = "pass" if verdict == "pass" else f"fail, {why}"
+            print(f"         {run:8s} {mark:34s} {took:5.1f}s")
+
+        results.append(row)
+
+    con.close()
+    json.dump({"model": args.model, "runs": runs, "results": results},
+              open(args.out, "w"), indent=2)
+
+    # Summary
+    print("\n" + "=" * 62)
+    print(f"model: {args.model}   questions scored: {len(results)}"
+          + (f"   skipped: {skipped}" if skipped else ""))
+    print()
+    for run in runs:
+        n = sum(1 for r in results if r[run]["verdict"] == "pass")
+        pct = (n / len(results) * 100) if results else 0
+        print(f"  {run:8s} {n:>3} / {len(results)}   {pct:5.1f}%")
+
+    quads = sorted({r["quadrant"] for r in results})
+    if len(quads) > 1:
+        print("\n  by quadrant")
+        head = "   ".join(f"{run:>8s}" for run in runs)
+        print(f"            {head}")
+        for q in quads:
+            sub = [r for r in results if r["quadrant"] == q]
+            cells = "   ".join(
+                f"{sum(1 for r in sub if r[run]['verdict']=='pass'):>4}/{len(sub):<3}"
+                for run in runs)
+            print(f"    {q}    {cells}")
+
+    print("\n  how it failed")
+    for run in runs:
+        reasons = {}
+        for r in results:
+            if r[run]["verdict"] != "pass":
+                reasons[r[run]["why"]] = reasons.get(r[run]["why"], 0) + 1
+        if reasons:
+            print(f"    {run}:")
+            for why, n in sorted(reasons.items(), key=lambda kv: -kv[1]):
+                print(f"      {n:>3}  {why}")
+
+    print(f"\nwrote {args.out}")
+    print("\nThe failure breakdown is the useful part. A score says how often it was")
+    print("wrong. The breakdown says what writing the definitions down would fix.")
+
+
+if __name__ == "__main__":
+    main()

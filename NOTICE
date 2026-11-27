@@ -1,0 +1,25 @@
+This repository contains the code, the context documents and the measured
+results for an experiment. The code and the context documents are MIT licensed,
+see LICENSE.
+
+The data and the questions are not mine and are not included here.
+
+    Chat with your Data (cwd) Benchmark Data
+    Copyright data.world, Inc.
+    Licensed under the Apache License, Version 2.0
+    https://github.com/datadotworld/cwd-benchmark-data
+
+That repository supplies the ACME_Insurance database, the OWL ontology, the
+R2RML mappings, and the benchmark questions with reference answers in SQL and
+SPARQL. Clone it separately, as the Quick start in README.md describes. A copy
+of the Apache 2.0 licence is in that repository as LICENSE.txt.
+
+questions.json in this repository is derived from that benchmark's Turtle file
+by 02_extract_questions.py. It holds the question text, the reference SQL and
+SPARQL, and the difficulty quadrant, all of which originate with data.world and
+remain under Apache 2.0. It is committed here only so the question set that
+produced the results in results/ is pinned and the numbers can be checked
+without re-deriving it.
+
+The results in results/ are mine: they record what one local model produced on
+my machine, and say nothing about data.world's own measurements.
