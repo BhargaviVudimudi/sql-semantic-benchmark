@@ -28,11 +28,12 @@ SOURCES = [
 ]
 
 QUADRANTS = ["LQLS", "HQLS", "LQHS", "HQHS"]
+# The benchmark's own four-way split. The codes are its, the plain English is mine.
 QUADRANT_MEANING = {
-    "LQLS": "low question complexity, low schema complexity",
-    "HQLS": "high question complexity, low schema complexity",
-    "LQHS": "low question complexity, high schema complexity",
-    "HQHS": "high question complexity, high schema complexity",
+    "LQLS": "simple question, simple part of the schema",
+    "HQLS": "hard question, simple part of the schema",
+    "LQHS": "simple question, hard part of the schema",
+    "HQHS": "hard question, hard part of the schema",
 }
 
 
@@ -83,7 +84,8 @@ def table(runs, meta):
     labels = list(runs)
     width = max(13, max(len(l) for l in labels) + 9)
     print("Accuracy by quadrant")
-    print("  " + "quadrant".ljust(10) + "n".rjust(4) + "  " + "".join(l.rjust(width) for l in labels))
+    print("  " + "code".ljust(6) + "what it means".ljust(42)
+          + "n".rjust(3) + "  " + "".join(l.rjust(width) for l in labels))
 
     for qd in QUADRANTS:
         ids = sorted(i for i, m in meta.items() if m["quadrant"] == qd)
@@ -96,14 +98,16 @@ def table(runs, meta):
                 continue
             got = sum(passed(rows[i]) for i in have)
             cells.append(f"{got}/{len(have)} {100.0 * got / len(have):5.1f}%".rjust(width))
-        print("  " + qd.ljust(10) + str(len(ids)).rjust(4) + "  " + "".join(cells))
+        print("  " + qd.ljust(6) + QUADRANT_MEANING[qd].ljust(42)
+              + str(len(ids)).rjust(3) + "  " + "".join(cells))
 
     cells = []
     for label in labels:
         rows = runs[label]["rows"]
         got = sum(passed(r) for r in rows.values())
         cells.append(f"{got}/{len(rows)} {100.0 * got / len(rows):5.1f}%".rjust(width))
-    print("  " + "ALL".ljust(10) + str(len(meta)).rjust(4) + "  " + "".join(cells))
+    print("  " + "ALL".ljust(6) + "every question".ljust(42)
+          + str(len(meta)).rjust(3) + "  " + "".join(cells))
 
     partial = [l for l, v in runs.items() if len(v["rows"]) < full]
     if partial:
@@ -127,10 +131,6 @@ def table(runs, meta):
         parts = ", ".join(f"{k} x{v}" for k, v in c.most_common())
         print(f"  {label:<5} {parts}")
 
-    print()
-    print("Quadrant codes")
-    for qd in QUADRANTS:
-        print(f"  {qd}  {QUADRANT_MEANING[qd]}")
 
 
 def moved(runs, meta, a, b):
