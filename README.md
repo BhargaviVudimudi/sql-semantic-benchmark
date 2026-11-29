@@ -1,5 +1,37 @@
 # sql-semantic-benchmark
 
+> ## Correction in progress, 29 November 2026
+>
+> **The `v3` and `owl` results below are not valid and are being re-measured.**
+>
+> The harness never pinned Ollama's context window, so it ran at the 4096 token
+> default. The `v3` and `owl` prompts are both over 4,400 tokens, so the model
+> was silently given a truncated document. Those two conditions did not measure
+> what this README says they measured. Everything that depends on them is
+> withdrawn until the reruns finish: the interference mechanism in Part C, the
+> claim that an unmapped ontology is worse than nothing, and the `v4` isolation
+> that was compared against `v3`.
+>
+> Re-running the same questions with the window pinned changes 11 of 13 answers,
+> so the effect is large.
+>
+> **A second problem found at the same time.** Even with settings matched, two
+> runs of the same 13 questions differ on two of them, one cosmetically and one
+> substantively. Temperature zero does not give bit-identical output here. So
+> this benchmark has a noise floor of roughly one question in thirteen, and any
+> result smaller than that, including `v4`'s net-zero movement, is noise rather
+> than an effect.
+>
+> **What is unaffected**, because those prompts are well under 4096 tokens: the
+> `bare`, `keys`, `v1`, `v2` and `v4` runs. So Part A section 1, Part A section
+> 3 and Part B still stand, and the gain from 7.7% to 61.5% is far outside the
+> noise floor.
+>
+> The harness now takes `--num-ctx` and prints the prompt size and a warning at
+> the start of every run. This section will be removed and the numbers corrected
+> once the reruns are done.
+
+
 **Does explaining your data to an AI actually make it better at querying your
 data? Measured six ways, on a public benchmark, with the raw results included.**
 

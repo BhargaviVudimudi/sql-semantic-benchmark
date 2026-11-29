@@ -29,6 +29,8 @@ SOURCES = [
     ("v4", "v4.json", "context", "contexts/v4.md"),
     ("owl", "ontology.json", "context",
      "cwd-benchmark-data/ACME_Insurance/ontology/insurance.ttl"),
+    ("r2rml", "r2rml.json", "context",
+     "cwd-benchmark-data/ACME_Insurance/data/data.world_P&C_Insurance_Ontology_V1.r2rml"),
 ]
 
 QUADRANTS = ["LQLS", "HQLS", "LQHS", "HQHS"]

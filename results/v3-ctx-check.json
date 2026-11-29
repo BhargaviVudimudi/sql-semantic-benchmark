@@ -1,0 +1,166 @@
+{
+  "model": "qwen2.5-coder:3b",
+  "schema": "introspect",
+  "context_file": "contexts\\v3.md",
+  "runs": [
+    "context"
+  ],
+  "results": [
+    {
+      "id": "d51d706e",
+      "quadrant": "LQLS",
+      "prompt": "Return all the claims by claim number that were closed in 2019",
+      "context": {
+        "sql": "SELECT T1.Company_Claim_Number\nFROM Claim AS T1\nJOIN Claim_Amount AS T2 ON T1.Claim_Identifier = T2.Claim_Identifier\nWHERE T1.Claim_Close_Date BETWEEN '2019-01-01' AND '2019-12-31'",
+        "verdict": "fail",
+        "why": "right rows plus extra ones",
+        "seconds": 125.5,
+        "error": null
+      }
+    },
+    {
+      "id": "aa04aad4",
+      "quadrant": "LQLS",
+      "prompt": "Return all the claims we have by claim number, open date and close date?",
+      "context": {
+        "sql": "SELECT Claim.Company_Claim_Number, Claim.Open_Date, Claim.Close_Date FROM Claim",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 8.1,
+        "error": "Binder Error: Table \"Claim\" does not have a column named \"Open_Date\""
+      }
+    },
+    {
+      "id": "6b6e0664",
+      "quadrant": "LQLS",
+      "prompt": "Return all the policies and the agents that sold them by policy number and agent id",
+      "context": {
+        "sql": "SELECT P.Policy_Number, APRA.Party_Identifier\nFROM Policy P\nJOIN Agreement_Party_Role APRA ON P.Policy_Identifier = APRA.Agreement_Identifier\nJOIN Party PRA ON APRA.Party_Identifier = PRA.Party_Identifier\nWHERE PRA.Party_Role_Code = 'AG'",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 18.6,
+        "error": "Binder Error: Table \"PRA\" does not have a column named \"Party_Role_Code\""
+      }
+    },
+    {
+      "id": "c340bd56",
+      "quadrant": "LQLS",
+      "prompt": "Return all the policies and their policy holder by id",
+      "context": {
+        "sql": "SELECT P.Policy_Identifier, PH.Party_Identifier\nFROM Policy P\nJOIN Agreement_Assessment AA ON P.Policy_Identifier = AA.Agreement_Identifier\nJOIN Agreement_Party_Role APR ON AA.Agreement_Identifier = APR.Agreement_Identifier\nJOIN Party PH ON APR.Party_Identifier = PH.Party_Identifier\nWHERE APR.Party_Role_Code = 'PH'",
+        "verdict": "fail",
+        "why": "wrong values",
+        "seconds": 17.1,
+        "error": null
+      }
+    },
+    {
+      "id": "0d87a2a0",
+      "quadrant": "LQLS",
+      "prompt": "Return all the policies we have by policy number, effective date and expiration date?",
+      "context": {
+        "sql": "SELECT Policy_Number, Effective_Date, Expiration_Date FROM Policy",
+        "verdict": "pass",
+        "why": "",
+        "seconds": 6.6,
+        "error": null
+      }
+    },
+    {
+      "id": "c4844d67",
+      "quadrant": "LQLS",
+      "prompt": "What are all our policies that have a claim associated to them by policy and claim number?",
+      "context": {
+        "sql": "SELECT DISTINCT P.Policy_Number\nFROM Policy P\nJOIN Claim_Coverage CC ON P.Policy_Identifier = CC.Policy_Identifier\nJOIN Claim C ON CC.Claim_Identifier = C.Claim_Identifier",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 10.8,
+        "error": "Binder Error: Table \"CC\" does not have a column named \"Policy_Identifier\""
+      }
+    },
+    {
+      "id": "612b36a4",
+      "quadrant": "LQLS",
+      "prompt": "What are all the premiums that have been paid by policy holders?",
+      "context": {
+        "sql": "SELECT DISTINCT T2.Premium FROM Policy AS T1 INNER JOIN Premium AS T2 ON T1.Policy_Identifier = T2.Policy_Amount_Identifier",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 10.0,
+        "error": "Binder Error: Table \"T2\" does not have a column named \"Premium\""
+      }
+    },
+    {
+      "id": "c5c85d5a",
+      "quadrant": "LQLS",
+      "prompt": "What are the expense payment amount of all claims by claim number?",
+      "context": {
+        "sql": "SELECT T1.Company_Claim_Number, T2.Claim_Amount FROM Claim AS T1 INNER JOIN Claim_Amount AS T2 ON T1.Claim_Identifier = T2.Claim_Identifier INNER JOIN Expense_Payment AS T3 ON T2.Claim_Amount_Identifier = T3.Claim_Amount_Identifier",
+        "verdict": "pass",
+        "why": "",
+        "seconds": 18.7,
+        "error": null
+      }
+    },
+    {
+      "id": "72d85997",
+      "quadrant": "LQLS",
+      "prompt": "What are the expense reserve amount of all claims by claim number?",
+      "context": {
+        "sql": "SELECT T1.Company_Claim_Number, T2.Claim_Amount FROM Claim AS T1 INNER JOIN Claim_Amount AS T2 ON T1.Claim_Identifier = T2.Claim_Identifier INNER JOIN Expense_Reserve AS T3 ON T2.Claim_Amount_Identifier = T3.Claim_Amount_Identifier",
+        "verdict": "pass",
+        "why": "",
+        "seconds": 13.3,
+        "error": null
+      }
+    },
+    {
+      "id": "fd57976d",
+      "quadrant": "LQLS",
+      "prompt": "What are the loss payment amount of all claims by claim number?",
+      "context": {
+        "sql": "SELECT T1.Company_Claim_Number, T2.Claim_Amount FROM Claim AS T1 INNER JOIN Claim_Amount AS T2 ON T1.Claim_Identifier = T2.Claim_Identifier WHERE T2.Amount_Type_Code = 'Loss Payment'",
+        "verdict": "fail",
+        "why": "returned nothing",
+        "seconds": 10.9,
+        "error": null
+      }
+    },
+    {
+      "id": "d4c4a23f",
+      "quadrant": "LQLS",
+      "prompt": "What are the loss reserve amount of all claims by claim number?",
+      "context": {
+        "sql": "SELECT T1.Company_Claim_Number, T2.Claim_Amount FROM Claim AS T1 INNER JOIN Claim_Amount AS T2 ON T1.Claim_Identifier = T2.Claim_Identifier WHERE T2.Amount_Type_Code = 'Loss Reserve'",
+        "verdict": "fail",
+        "why": "returned nothing",
+        "seconds": 11.3,
+        "error": null
+      }
+    },
+    {
+      "id": "7bbadc08",
+      "quadrant": "LQLS",
+      "prompt": "What is the premium amount of all policies by policy number, coverage effective date and coverage expiration date",
+      "context": {
+        "sql": "SELECT \n    P.Policy_Number,\n    PCE.Effective_Date,\n    PCE.Expiration_Date,\n    PA.Policy_Amount\nFROM \n    Policy P\nJOIN \n    Policy_Coverage_Detail PCE ON P.Policy_Identifier = PCE.Policy_Identifier\nJOIN \n    Premium PA ON PCE.Policy_Coverage_Detail_Identifier = PA.Policy_Amount_Identifier\nWHERE \n    PA.Amount_Type_Code = 'Year'",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 18.6,
+        "error": "Binder Error: Table \"PA\" does not have a column named \"Amount_Type_Code\""
+      }
+    },
+    {
+      "id": "73a8fe13",
+      "quadrant": "LQLS",
+      "prompt": "What is the premium amount of all policies by policy number?",
+      "context": {
+        "sql": "SELECT P.Policy_Number, PA.Policy_Amount\nFROM Policy P\nJOIN Policy_Amount PA ON P.Policy_Identifier = PA.Policy_Identifier\nJOIN Premium PM ON PA.Policy_Amount_Identifier = PM.Policy_Amount_Identifier\nWHERE PM.Amount_Type_Code = 'Year'",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 14.2,
+        "error": "Binder Error: Table \"PM\" does not have a column named \"Amount_Type_Code\""
+      }
+    }
+  ]
+}

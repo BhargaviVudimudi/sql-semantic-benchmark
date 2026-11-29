@@ -116,12 +116,15 @@ def build_prompt(question, schema, context=None):
     return "\n".join(parts)
 
 
-def ask_model(model, prompt, timeout=300):
+def ask_model(model, prompt, timeout=300, num_ctx=None):
+    options = {"temperature": 0}
+    if num_ctx:
+        options["num_ctx"] = num_ctx
     body = json.dumps({
         "model": model,
         "prompt": prompt,
         "stream": False,
-        "options": {"temperature": 0},
+        "options": options,
     }).encode()
     req = urllib.request.Request(OLLAMA, data=body,
                                  headers={"Content-Type": "application/json"})
@@ -210,6 +213,12 @@ def main():
                          "DDL declares. Needs --ddl.")
     ap.add_argument("--ddl", default="cwd-benchmark-data/ACME_Insurance/DDL/ACME_small.ddl",
                     help="the benchmark DDL, read only when --schema keys")
+    ap.add_argument("--timeout", type=int, default=300,
+                    help="seconds to wait for one answer. A long context document needs more.")
+    ap.add_argument("--num-ctx", type=int, dest="num_ctx",
+                    help="context window in tokens. Leave unset to use the model's own default. "
+                         "Set it when a prompt may be longer than that default, otherwise "
+                         "the prompt is silently truncated and the run is meaningless.")
     ap.add_argument("--out", default="results.json")
     args = ap.parse_args()
 
@@ -239,6 +248,15 @@ def main():
 
     runs = [r for r in args.runs.split(",") if r != "context" or context]
 
+    longest = len(build_prompt("x" * 120, schema, context)) if context else len(build_prompt("x" * 120, schema))
+    print(f"Longest prompt is about {longest:,} characters, roughly {longest // 4:,} tokens.")
+    if args.num_ctx:
+        print(f"Context window pinned to {args.num_ctx:,} tokens.\n")
+    else:
+        print("Context window not set, so the model's own default applies. If that default is\n"
+              "smaller than the figure above, the prompt is silently truncated. Check with\n"
+              f"  ollama show {args.model}\n")
+
     results, skipped = [], 0
     for i, q in enumerate(questions, 1):
         expected, ref_err = run_sql(con, q["reference_sql"])
@@ -254,7 +272,8 @@ def main():
             prompt = build_prompt(q["prompt"], schema, context if run == "context" else None)
             t0 = time.time()
             try:
-                raw = ask_model(args.model, prompt)
+                raw = ask_model(args.model, prompt, timeout=args.timeout,
+                                num_ctx=args.num_ctx)
             except urllib.error.URLError as e:
                 raise SystemExit(f"Cannot reach Ollama at {OLLAMA}. Is it running?  ({e})")
             took = time.time() - t0
