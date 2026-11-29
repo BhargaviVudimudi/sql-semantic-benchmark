@@ -64,6 +64,14 @@ That sounds obviously true, and it is mostly claimed by companies selling
 semantic layers, on benchmarks they designed. So it is worth checking, and worth
 checking which *kind* of writing it down actually pays.
 
+## How it works
+
+![How the benchmark is wired: the benchmark data is loaded into DuckDB and the questions extracted, then seven conditions differing only in what the model is told are run through the harness, which prompts the model, runs the SQL, compares it with the reference result and classifies the failure](docs/architecture.png)
+
+Only one thing changes between conditions: what the model is told. The model,
+the database, the questions, the prompt wrapper and the temperature are the
+same in all seven.
+
 ## Result
 
 ```
