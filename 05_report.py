@@ -18,13 +18,17 @@ from collections import Counter, OrderedDict
 HERE = os.path.dirname(os.path.abspath(__file__))
 RESULTS = os.path.join(HERE, "results")
 
-# (label, filename, which run inside that file, what the context document was)
+# (label, filename, which run inside that file, what was added to the bare schema)
+# Order matters: it is the order of the columns in the table.
 SOURCES = [
     ("bare", "bare-and-v2.json", "bare", "no document"),
+    ("keys", "ddl-keys.json", "bare", "no document, schema carries declared keys"),
     ("v1", "v1-lqls-only.json", "context", "contexts/v1.md"),
     ("v2", "bare-and-v2.json", "context", "contexts/v2.md"),
     ("v3", "v3.json", "context", "contexts/v3.md"),
     ("v4", "v4.json", "context", "contexts/v4.md"),
+    ("owl", "ontology.json", "context",
+     "cwd-benchmark-data/ACME_Insurance/ontology/insurance.ttl"),
 ]
 
 QUADRANTS = ["LQLS", "HQLS", "LQHS", "HQHS"]
@@ -63,7 +67,7 @@ def passed(rec):
 
 
 def doc_size(doc):
-    if doc == "no document":
+    if doc.startswith("no document"):
         return 0
     path = os.path.join(HERE, doc)
     return os.path.getsize(path) if os.path.exists(path) else None

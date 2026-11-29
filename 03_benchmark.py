@@ -52,6 +52,52 @@ def schema_text(con):
     return "\n".join(out)
 
 
+def declared_keys_text(ddl_path, known_tables):
+    """Pull PRIMARY KEY and FOREIGN KEY declarations out of the benchmark's DDL.
+
+    The loaded database has no constraints, because the tables are built from
+    CSVs. The DDL file does declare them, and an ordinary schema dump from a
+    real database would include them, so a baseline that omits them is weaker
+    than reality. This adds them back and nothing else.
+
+    Only keys whose tables both exist in the loaded database are emitted. The
+    DDL also references tables the benchmark does not ship (Claim_Offer,
+    Coverage and a few others), and pointing the model at tables it cannot
+    query would be worse than saying nothing.
+    """
+    text = open(ddl_path, encoding="utf-8").read()
+    blocks = re.split(r"CREATE\s+TABLE\s+", text)[1:]
+    pks, fks = [], []
+    for block in blocks:
+        name = re.match(r"(\w+)", block)
+        if not name:
+            continue
+        table = name.group(1)
+        if table not in known_tables:
+            continue
+        for cols in re.findall(r"PRIMARY\s+KEY\s*\(([^)]*)\)", block, re.I):
+            cols = ", ".join(c.strip().split()[0] for c in cols.split(",") if c.strip())
+            pks.append(f"  {table}({cols})")
+        for cols, ref_t, ref_c in re.findall(
+                r"FOREIGN\s+KEY\s*\(([^)]*)\)\s*REFERENCES\s+(\w+)\s*\(([^)]*)\)",
+                block, re.I):
+            if ref_t not in known_tables:
+                continue
+            if ref_t == table and cols.strip() == ref_c.strip():
+                continue  # a table declaring a key on itself says nothing
+            cols = ", ".join(c.strip().split()[0] for c in cols.split(",") if c.strip())
+            ref_c = ", ".join(c.strip().split()[0] for c in ref_c.split(",") if c.strip())
+            line = f"  {table}({cols}) -> {ref_t}({ref_c})"
+            if line not in fks:
+                fks.append(line)
+    out = []
+    if pks:
+        out += ["", "Primary keys:"] + pks
+    if fks:
+        out += ["", "Foreign keys:"] + sorted(fks)
+    return "\n".join(out)
+
+
 def build_prompt(question, schema, context=None):
     parts = [
         "You are writing SQL for a DuckDB database.",
@@ -158,11 +204,26 @@ def main():
     ap.add_argument("--quadrant", help="only run one, e.g. LQLS")
     ap.add_argument("--limit", type=int, help="only the first N questions")
     ap.add_argument("--runs", default="bare,context", help="which set-ups to run")
+    ap.add_argument("--schema", default="introspect", choices=["introspect", "keys"],
+                    help="introspect: table and column names and types, the default. "
+                         "keys: the same plus the primary and foreign keys the source "
+                         "DDL declares. Needs --ddl.")
+    ap.add_argument("--ddl", default="cwd-benchmark-data/ACME_Insurance/DDL/ACME_small.ddl",
+                    help="the benchmark DDL, read only when --schema keys")
     ap.add_argument("--out", default="results.json")
     args = ap.parse_args()
 
     con = duckdb.connect(args.db, read_only=True)
     schema = schema_text(con)
+    if args.schema == "keys":
+        known = {r[0] for r in con.execute(
+            "SELECT table_name FROM information_schema.tables "
+            "WHERE table_schema='main'").fetchall()}
+        extra = declared_keys_text(args.ddl, known)
+        if not extra.strip():
+            raise SystemExit(f"No usable key declarations found in {args.ddl}")
+        schema = schema + "\n" + extra
+        print(f"Schema includes the keys declared in {args.ddl}.\n")
     questions = json.load(open(args.questions))
 
     if args.quadrant:
@@ -209,7 +270,9 @@ def main():
         results.append(row)
 
     con.close()
-    json.dump({"model": args.model, "runs": runs, "results": results},
+    json.dump({"model": args.model, "schema": args.schema,
+               "context_file": args.context if "context" in runs else None,
+               "runs": runs, "results": results},
               open(args.out, "w"), indent=2)
 
     # Summary

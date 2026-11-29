@@ -1,11 +1,16 @@
 # sql-semantic-benchmark
 
 **Does explaining your data to an AI actually make it better at querying your
-data? Measured, on a public benchmark, with the raw results included.**
+data? Measured six ways, on a public benchmark, with the raw results included.**
 
-Yes, by about eight times. But only for the parts you explained. And when I
-wrote a longer, more complete, more factually correct explanation, it got
-*worse*, by half.
+It depends entirely on what you give it.
+
+- Declared primary and foreign keys: **no effect at all.**
+- The benchmark's own OWL ontology: **worse than giving it nothing.**
+- A 5 KB plain English note mapping business words to actual columns: **eight
+  times better.**
+- A longer, more complete, more factually correct version of that note: **half
+  as good.**
 
 Every number here is produced by `05_report.py` from the raw files in
 `results/`. Nothing is typed by hand.
@@ -14,179 +19,224 @@ Every number here is produced by `05_report.py` from the raw files in
 
 ## The short version
 
-If you have ever handed a new person a database and watched them write a query
-against the wrong column, you already understand this project.
+If you have ever handed a new person a database and watched them query the
+wrong column, you already understand this project.
 
-Give an AI a database and ask it a question in plain English. It has to turn
-that into SQL. On its own it got **3 of 42 questions right**.
+Give an AI a database and ask a question in plain English. It has to write the
+SQL. On its own it got **3 of 42 questions right**.
 
-Then I wrote a short note explaining what the data means. Things like "the thing
-people call the claim number is in this column, not that one." Asked the same 42
-questions again: **10 right**, and on the specific topics the note covered, it
-went from 1 out of 13 to 8 out of 13.
+I then tried three different ways of helping it.
 
-Then I made the note longer and added more correct information. It dropped back
-to **5 out of 42**.
+**Giving it the foreign keys did nothing.** Not a small gain. Zero, in every
+category. It wrote different SQL, so it clearly read them, and it was wrong in
+exactly the same places.
 
-That last result is the interesting one, and most of this README is about why it
-happened.
+**Giving it the formal ontology made things worse.** The ontology describes
+concepts like Agent and PolicyHolder. There are no such tables. The model spent
+its answers querying things that do not exist, and scored below the baseline.
 
-The short answer is that a new person given twenty pages gets confused and
-starts applying a rule from page 3 to a situation on page 17. The AI did exactly
-that, and I can show you the line of SQL where it happened.
+**Giving it a short note in plain English worked.** Things like "the thing
+people call the claim number lives in this column, not that one." That took it
+from 1 out of 13 to 8 out of 13 on the questions the note covered.
+
+Then I made the note longer and added more correct information, and it dropped
+back again.
+
+So the useful thing was never structure, and never formality. It was **the
+mapping between the words people say and the columns that hold the answer.**
 
 ## The problem, in plain terms
 
 A database column is just a name and a type. `Company_Claim_Number` and
-`Claim_Identifier` are both numbers that identify a claim. Nothing in the
-database says which one a human means when they say "claim number." One is the
-reference printed on correspondence, the other is an internal row number.
+`Claim_Identifier` are both numbers identifying a claim. Nothing in the database
+says which one a person means by "claim number." One is the reference printed on
+correspondence, the other an internal row number.
 
-So when someone asks an AI "show me the loss payment for each claim, by claim
-number", the AI has to guess. And a guess that runs without an error is worse
-than one that crashes, because nobody notices.
+So when someone asks "show me the loss payment for each claim, by claim number",
+the AI guesses. And a guess that runs without an error is worse than one that
+crashes, because nobody notices.
 
-The proposed fix has several names: a semantic layer, an ontology, a knowledge
-graph, a metrics layer, a data dictionary. Underneath the labels they share one
-idea: **write down what the data means, somewhere a machine can read it.** Then
-the AI does not have to guess.
+The proposed fix has many names: semantic layer, ontology, knowledge graph,
+metrics layer, data dictionary. They share one idea: **write down what the data
+means, somewhere a machine can read it.**
 
-That sounds obviously true. It is also mostly claimed by companies selling
-semantic layers, on benchmarks they designed. So it is worth checking.
-
-This repository checks it the cheapest possible way. The "semantic layer" here
-is a plain Markdown file pasted into the prompt. If the idea works at all, it
-should show up even in that form.
-
-## What I did
-
-- **The database.** A small property and casualty insurance schema, 29 tables,
-  published by data.world as a text-to-SQL benchmark. Loaded into DuckDB, which
-  needs no server.
-- **The questions.** 42 real business questions that came with the benchmark,
-  each with a reference answer written by its authors. Things like "return all
-  the policies and the agents that sold them."
-- **The AI.** `qwen2.5-coder:3b`, running locally through Ollama on a laptop.
-  Small and free, so anyone can repeat this.
-- **The variable.** Four versions of a written explanation of the data, from
-  3.7 KB to 12.3 KB. These are in `contexts/`.
-- **The control.** Temperature zero, so the model is deterministic. The same
-  prompt always produces the same SQL. I confirmed this with three identical
-  runs before trusting any result.
-
-**How scoring works.** The AI's SQL is run against the database, and its result
-is compared with the result of the benchmark's own reference SQL. Same rows and
-same values means correct. Row order and column order do not matter. When it is
-wrong, the harness also records *why*: invented a column, invented a table,
-invalid SQL, returned nothing, and so on. That breakdown turned out to be more
-useful than the score.
+That sounds obviously true, and it is mostly claimed by companies selling
+semantic layers, on benchmarks they designed. So it is worth checking, and worth
+checking which *kind* of writing it down actually pays.
 
 ## Result
 
 ```
 Accuracy by quadrant
-  code  what it means                               n           bare           v1           v2           v3           v4
-  LQLS  simple question, simple part of the schema 13    1/13   7.7%  5/13  38.5%  8/13  61.5%  3/13  23.1%  8/13  61.5%
-  HQLS  hard question, simple part of the schema   10    2/10  20.0%            -  2/10  20.0%  2/10  20.0%  2/10  20.0%
-  LQHS  simple question, hard part of the schema    9     0/9   0.0%            -   0/9   0.0%   0/9   0.0%   0/9   0.0%
-  HQHS  hard question, hard part of the schema     10    0/10   0.0%            -  0/10   0.0%  0/10   0.0%  0/10   0.0%
-  ALL   every question                             42    3/42   7.1%  5/13  38.5% 10/42  23.8%  5/42  11.9% 10/42  23.8%
+  code  what it means                               n           bare         keys           v1           v2           v3           v4          owl
+  LQLS  simple question, simple part of the schema 13    1/13   7.7%  1/13   7.7%  5/13  38.5%  8/13  61.5%  3/13  23.1%  8/13  61.5%  0/13   0.0%
+  HQLS  hard question, simple part of the schema   10    2/10  20.0%  2/10  20.0%            -  2/10  20.0%  2/10  20.0%  2/10  20.0%  2/10  20.0%
+  LQHS  simple question, hard part of the schema    9     0/9   0.0%   0/9   0.0%            -   0/9   0.0%   0/9   0.0%   0/9   0.0%   0/9   0.0%
+  HQHS  hard question, hard part of the schema     10    0/10   0.0%  0/10   0.0%            -  0/10   0.0%  0/10   0.0%  0/10   0.0%  0/10   0.0%
+  ALL   every question                             42    3/42   7.1%  3/42   7.1%  5/13  38.5% 10/42  23.8%  5/42  11.9% 10/42  23.8%  2/42   4.8%
 ```
 
-The benchmark sorts its own questions into four groups by how hard the question
-is and how hard the part of the schema is. Keeping them separate rather than
-averaging them is the only reason the most important effect here is visible at
-all.
+The benchmark sorts its own questions four ways, by how hard the question is and
+how hard the part of the schema is. Keeping those separate instead of averaging
+them is the only reason the most important effect here is visible.
 
-`bare` is the schema alone, no explanation. The rest add a document:
-
-| | size | what it is |
+| | what the model was given | size |
 |---|---|---|
-| `v1` | 3.7 KB | first attempt |
-| `v2` | 5.1 KB | `v1` plus a list of columns that do not exist |
-| `v3` | 12.3 KB | four new subject areas, three corrections, written without seeing the questions |
-| `v4` | 5.3 KB | `v2` plus only `v3`'s corrections, none of its additions |
+| `bare` | table and column names and types | |
+| `keys` | the same, plus the primary and foreign keys the source DDL declares | +2.1 KB |
+| `v1` | bare schema plus a first attempt at a plain English note | 3.7 KB |
+| `v2` | `v1` plus a list of columns that do not exist | 5.1 KB |
+| `v3` | four new subject areas and three corrections, written without seeing the questions | 12.3 KB |
+| `v4` | `v2` plus only `v3`'s corrections, none of its additions | 5.3 KB |
+| `owl` | bare schema plus the benchmark's own OWL ontology | 12.9 KB |
 
-`v1` was only run on the 13 simplest questions, so its ALL figure is not
-comparable with the rest.
+Same model (`qwen2.5-coder:3b`), same database, same questions, temperature zero
+throughout. `v1` was only run on the 13 simplest questions, so its ALL figure is
+not comparable with the rest.
 
-Four things come out of this.
+---
 
-### 1. Writing the definitions down works
+# Part A: what helps, and what does not
 
-On the questions the document covers, 7.7% to 61.5%. Eight times the baseline,
-from a 5 KB text file, with the model and the database held constant.
+## 1. Foreign keys did nothing
 
-Nothing in the document is clever. It is mostly sentences like this:
+The baseline shows the model table and column names with types, and no
+constraints, because the tables are built from CSVs. The obvious objection is
+that this is an unfairly weak baseline, since any real schema dump carries the
+keys. So I tested it.
+
+`keys` adds 2,120 characters: 13 primary keys and 17 foreign keys, exactly as
+the benchmark's DDL declares them.
+
+**Zero fixed. Zero broken. Identical in all four categories.**
+
+This is not the model ignoring the text. **35 of the 42 generated queries came
+out different.** It read the keys, wrote different SQL because of them, and was
+wrong in the same places.
+
+Worth noting what it was handed for free and still could not use:
+
+```
+Policy(Policy_Identifier) -> Agreement(Agreement_Identifier)
+```
+
+That is the "a policy is an agreement" fact that `v2` spends a paragraph
+establishing in prose, and it is one of the facts that earned `v2` its gain.
+Declared as a constraint it was worth nothing. Written as a sentence it was
+worth questions.
+
+**The model's problem was never that it did not know how the tables connect. It
+was that it did not know what the words meant.**
+
+## 2. The formal ontology was worse than nothing
+
+The benchmark ships `ontology/insurance.ttl`, an OWL ontology of the insurance
+domain. The research this benchmark comes from used it to get from about 17% to
+about 54%. So the obvious thing is to paste it in.
+
+It scored **4.8%, below the 7.1% baseline.** On the simple questions, **0.0%**,
+where the plain English note got 61.5%. It broke 8 questions that `v2` answered
+correctly and fixed none.
+
+The failure mode says why. `wrong or invented table` happened 16 times, against
+6 at baseline.
+
+The ontology declares 11 classes. The model used **seven of them as table
+names**:
+
+```
+Agent  PolicyHolder  LossPayment  LossReserve  ExpensePayment
+ExpenseReserve  PolicyCoverageDetail
+```
+
+None of those are tables. `Loss_Payment` exists with an underscore. `Agent` and
+`PolicyHolder` are not tables in any spelling: they are role codes `AG` and `PH`
+in a `Party_Role` lookup.
+
+The reason is simple once you look. **The ontology mentions zero physical column
+names.** It is a pure concept layer. The bridge from concept to table is the
+R2RML mapping file, which the benchmark also ships and which I deliberately did
+not include, because I wanted to know what the ontology alone is worth.
+
+The answer is that it is worth less than nothing. It hands the model a confident
+vocabulary that corresponds to nothing queryable, and the model spends its
+answers on tables that do not exist.
+
+This is not a criticism of the original research. They queried the knowledge
+graph through the mappings, which is a different setup. It is a warning about a
+specific and very common mistake: **having an ontology does not help text-to-SQL
+unless something connects it to the physical schema.** An unmapped ontology is
+not a head start. It is a liability.
+
+## 3. What actually worked was a mapping, written in English
+
+`v2` is 5 KB of sentences like this:
 
 > "claim number" is `Claim.Company_Claim_Number`. It is never
 > `Claim_Identifier` and there is no column called `Claim_Number`.
 
-**Naming the wrong answer is what worked, not defining the right one.** This is
-worth dwelling on, because it is not what you would guess.
+That is a mapping from a business word to a physical column. It is the same job
+R2RML does, written in prose. It is the only one of the three approaches that
+moved the number, and it moved it eight times.
+
+**Naming the wrong answer is what did the work, not defining the right one.**
 
 `v1` already said:
 
 > "claim number" is `Claim.Company_Claim_Number`, not `Claim_Identifier`.
 
-A correct definition, and one wrong option ruled out. The model then invented
-`Claim_Number`, a column name that does not exist and that `v1` had never
-mentioned. It failed all four claim-money questions on it.
+A correct definition, one wrong option ruled out. The model then invented
+`Claim_Number`, a name `v1` never mentioned, and failed four questions on it.
 
-`v2` changed three things. It added "and there is no column called
-`Claim_Number`" to that line. It listed `Claim.Claim_Number` in a new section
-titled "Columns that do not exist". And it repeated the rule a third time inside
-the section about claim amounts, where it is actually needed.
+`v2` changed three things: it added "and there is no column called
+`Claim_Number`", it listed that column in a section titled "Columns that do not
+exist", and it repeated the rule a third time inside the section where it is
+needed. All four passed. That is the entire 38.5% to 61.5% step.
 
-All four questions passed. That is the entire 38.5% to 61.5% step.
+If you write one of these documents, write down what people get wrong, not just
+what is true, and repeat it where it is needed rather than once at the top.
 
-So: ruling out the specific wrong answer by name, and repeating the rule at the
-point of use, beat stating the right answer once. If you write one of these
-documents, write down what people get wrong, not just what is true.
+---
 
-`v2` also broke one question `v1` had right. Even the version that improved
-things regressed something. Hold on to that before reading section 3.
+# Part B: how far it reaches
 
-### 2. It works only as far as its coverage reaches
+## 4. Only as far as its coverage, and not one question further
 
-The three groups of questions the document does not address did not move at all.
-Not a smaller gain. No gain. The "hard question, simple schema" group sat at
-20.0% in every single condition, and both "hard schema" groups sat at zero in
-every single condition.
+The three categories the note does not address did not move at all, under any
+condition. The "hard question, simple schema" group sat at 20.0% in every single
+run. Both "hard schema" groups sat at zero in every single run.
 
 This matches what dbt Labs reported in 2026: their semantic layer scored 98 to
-100% on the questions it modelled and 0% on everything outside that scope. Same
-shape here, on different data, with a 3B model on a laptop instead of a frontier
-model.
+100% on questions it modelled and 0% outside that scope.
 
-The practical reading: a semantic layer is not a general improvement to your
-data. It is a precise improvement to the specific things it describes, and it
-does nothing one question beyond them.
+A semantic layer is not a general improvement to your data. It is a precise
+improvement to the specific things it describes.
 
-### 3. More accurate is not more useful
+---
 
-This is the part worth reading.
+# Part C: what breaks it
 
-`v3` was written from the schema, the actual row contents and the declared
-foreign keys. I deliberately did not look at the question list while writing it,
-so it cannot have been tuned to the test. It covers four subject areas `v2` says
-nothing about. It corrects three statements `v2` got wrong. I verified every
-factual claim in it against the database before running it.
+## 5. More accurate is not more useful
+
+`v3` was written from the schema, the row contents and the declared foreign
+keys. I deliberately did not look at the question list, so it cannot have been
+tuned to the test. It covers four subject areas `v2` says nothing about, and
+corrects three statements `v2` got wrong. I verified every factual claim in it
+against the database before running it.
 
 It scored 11.9% against `v2`'s 23.8%. On the simple questions, 23.1% against
 61.5%. One question fixed, six broken.
 
 **Every sentence that caused a failure was true.**
 
-#### How a true statement broke four questions
+### How a true statement broke four questions
 
 `v3` says this, correctly, about policy money:
 
 > Premium rows have `Amount_Type_Code = 'Year'`. Coverage limit rows have an
 > empty `Amount_Type_Code`.
 
-True of the `Policy_Amount` table. The model took the idea and applied it to a
-completely different table:
+True of the `Policy_Amount` table. The model applied it to a different one:
 
 ```sql
 -- v2, correct
@@ -204,20 +254,17 @@ WHERE T2.Amount_Type_Code = 'Expense Payment'
 ```
 
 `Claim_Amount.Amount_Type_Code` is empty in this data. The query runs, raises no
-error, and returns zero rows. All four claim-money questions failed this way.
+error, returns zero rows.
 
-Both documents warn that this column is empty. `v3` says so explicitly. **The
-warning lost to the analogy.**
+Both documents warn that the column is empty. `v3` says it explicitly. **The
+warning lost to the analogy.** Across all 42 answers, queries touching
+`Amount_Type_Code` went from 4 under `v2` to 10 under `v3`.
 
-Counted across all 42 answers, queries touching `Amount_Type_Code` went from 4
-under `v2` to 10 under `v3`.
-
-Two more questions broke the same way for a different reason. `v3` documents
-`Assesment_Party_Role`, a real table recording who performed an underwriting
-assessment. Asked which agent sold each policy, the model abandoned the correct
-`Agreement_Party_Role` and joined through assessments instead, filtering for the
-underwriter role. Documenting a real, similarly named table made the correct one
-ambiguous.
+Two more broke for a related reason. `v3` documents `Assesment_Party_Role`, a
+real table recording who performed an underwriting assessment. Asked which agent
+sold each policy, the model abandoned the correct `Agreement_Party_Role` and
+joined through assessments instead. Documenting a real, similarly named table
+made the correct one ambiguous.
 
 See any of this yourself:
 
@@ -227,32 +274,26 @@ python 05_report.py --sql "expense payment amount"
 ```
 
 The second prints the SQL every version produced for one question, side by side.
-It is the most convincing thing in the repository.
+It is the most convincing thing here.
 
-### 4. It was the additions, not the corrections
+## 6. It was the additions, not the corrections
 
-`v3` changed two kinds of thing at once. It added four subject areas, and it
-corrected three statements `v2` had wrong. A score cannot tell you which of
-those did the damage.
-
-`v4` separates them. It is `v2` plus only the corrections, with none of the new
-subject areas. 5.3 KB against `v2`'s 5.1 KB: two edits, 248 bytes.
+`v3` changed two kinds of thing at once, so its score cannot say which did the
+damage. `v4` separates them: `v2` plus only the corrections, none of the new
+subject areas. Two edits, 248 bytes.
 
 ```bash
 python 05_report.py --moved v3 v4   # 5 fixed, 0 broken
 python 05_report.py --moved v2 v4   # 1 fixed, 1 broken, net zero
 ```
 
-Against `v3`: **five questions recovered, nothing broken.** All four claim-money
-questions came back, and so did the agent question. So the losses were caused by
-the added subject areas, not by the corrections.
+Against `v3`: **five recovered, nothing broken.** The losses came from the added
+subject areas, not the corrections.
 
-Against `v2`: net zero. One gained, one lost. And neither is real.
-
-The gain was luck:
+Against `v2`: net zero, and neither movement is real. The gain was luck:
 
 ```sql
--- v4 "passes" "all the claims by claim number that were closed in 2019"
+-- v4 "passes" "all the claims by claim number closed in 2019"
 SELECT T1.Company_Claim_Number
 FROM Claim AS T1
 JOIN Claim_Amount AS T2 ON T1.Claim_Identifier = T2.Claim_Identifier
@@ -260,37 +301,43 @@ JOIN Loss_Payment AS T3 ON T2.Claim_Amount_Identifier = T3.Claim_Amount_Identifi
 WHERE T1.Claim_Close_Date BETWEEN '2019-01-01' AND '2019-12-31'
 ```
 
-Those two joins have nothing to do with the question. It scores as correct only
-because both claims happen to have a loss payment, so the joins remove no rows.
-`v3` answered that same question with a genuinely correct query. `v4` got the
-right answer for the wrong reason.
+Those joins are irrelevant to the question. It scores correct only because both
+claims happen to have a loss payment, so the joins drop no rows.
 
-The loss has no traceable cause at all. `v4`'s query is structurally identical
-to `v2`'s correct one, same join, same filter. It selected `Policy_Identifier`
-instead of `Policy_Number`. Nothing in the two edits touches that choice.
+The loss has no traceable cause. `v4`'s query is structurally identical to
+`v2`'s correct one, same join, same filter, but it selected `Policy_Identifier`
+instead of `Policy_Number`. Nothing in the two edits touches that.
 
-So the honest summary of `v4` is: **the additions cost five questions, and the
-corrections bought nothing measurable.**
+**So the additions cost five questions and the corrections bought nothing
+measurable.**
 
-### What all this implies
+---
+
+## What all this implies
+
+**Write mappings, not models.** The thing that paid was connecting business
+vocabulary to physical columns. Structure did not pay. Formal concept modelling,
+without that connection, cost more than it gave.
+
+**An ontology without its mapping is a liability.** If you have an OWL file and
+no R2RML or equivalent, and you are pointing an LLM at SQL, you are handing it
+confident names for things it cannot query.
 
 **A semantic layer is not a pile of true statements.** Adding correct
-information can reduce accuracy, because new facts compete with the facts the
-answer actually needs. Coverage is not the only thing that matters. Restraint
-matters too.
+information reduced accuracy, because new facts compete with the facts the
+answer needs. Restraint matters as much as coverage.
 
 **There is a floor of instability.** Temperature zero makes the model
-deterministic, so the same prompt always gives the same SQL. It does not make
-the model *stable*. The document is part of the prompt, so an edit anywhere in
-it can flip any answer, including answers to questions the edit has nothing to
-do with. At this model size that noise runs to roughly one question in either
-direction per small edit, which is the same size as the gain a real correction
-would give. **Changes smaller than a subject area cannot be evaluated on 42
-questions.**
+deterministic, not stable. The document is part of the prompt, so an edit
+anywhere can flip an answer the edit has nothing to do with. Here that runs to
+about one question per small edit, the same size as a real correction's gain.
+**Changes smaller than a subject area cannot be evaluated on 42 questions.**
 
-**It reframes why `v2` did well.** `v2` is narrow. Narrow was not a weakness, it
-was the reason it worked. Scope discipline is not a shortcut to a semantic
-layer. It is the thing that makes one function.
+**Narrow was not a weakness.** `v2` is the narrowest document that says anything
+useful, and it is the best performer. Scope discipline is what makes one of
+these function.
+
+---
 
 ## Reproduce it
 
@@ -306,19 +353,28 @@ python 01_load.py --data cwd-benchmark-data/ACME_Insurance/data
 python 05_report.py
 ```
 
-That reads the committed results, so you get the table above without running
+That reads the committed results, so the table above appears without running
 anything against a model.
 
-To run the benchmark yourself you need [Ollama](https://ollama.com):
+To run it yourself you need [Ollama](https://ollama.com):
 
 ```bash
 ollama pull qwen2.5-coder:3b
 
+# the plain English note
 python 03_benchmark.py --context contexts/v2.md --runs bare,context \
     --out results/my-run.json
+
+# the schema with its declared keys
+python 03_benchmark.py --schema keys --runs bare --out results/my-keys.json
+
+# the ontology
+python 03_benchmark.py --runs context \
+    --context cwd-benchmark-data/ACME_Insurance/ontology/insurance.ttl \
+    --out results/my-owl.json
 ```
 
-About 20 minutes for 42 questions on a laptop CPU.
+About 20 minutes per 42 questions on a laptop CPU.
 
 A 7B model needs roughly 8 GB free and will not load on a 16 GB machine with a
 browser open. That is why every number here comes from a 3B model.
@@ -328,69 +384,97 @@ browser open. That is why every number here comes from a 3B model.
 | | |
 |---|---|
 | `01_load.py` | builds `acme.duckdb`, one table per benchmark CSV |
-| `02_extract_questions.py` | pulls the questions and reference answers out of the benchmark's Turtle file into `questions.json` |
+| `02_extract_questions.py` | pulls questions and reference answers out of the benchmark's Turtle file into `questions.json` |
 | `03_benchmark.py` | the harness: prompts the model, runs the SQL, compares against the reference, classifies the failure |
 | `04_floor_test.py` | one question under five conditions, to separate model capacity from document size and ordering effects |
 | `05_report.py` | rebuilds every number in this README from `results/` |
-| `contexts/` | the four documents, the experimental variable |
+| `contexts/` | the four plain English documents, the experimental variable |
 | `results/` | raw output of every run: generated SQL, verdict, failure reason, timing |
 
-If you only open one thing, open `contexts/v2.md`. It is the 5 KB that produced
-the 8x gain, and it is short enough to read in three minutes.
+If you open one thing, open `contexts/v2.md`. It is the 5 KB that produced the
+8x, and it reads in three minutes.
 
 ## Method
 
+**The prompt.** This is the whole experiment, so here it is:
+
+```
+You are writing SQL for a DuckDB database.
+
+Schema:
+{schema}
+
+Notes on what the data means:        <- only in the document conditions
+{context}
+
+Question: {question}
+
+Reply with a single SQL query and nothing else. No explanation, no markdown.
+```
+
+**The schema** is generated from the live database, one line per table:
+`Claim(Claim_Identifier BIGINT, Company_Claim_Number BIGINT, ...)`. Names and
+types only, no constraints, because DuckDB has none after a CSV load. The `keys`
+condition appends the DDL's declared primary and foreign keys to that, and
+nothing else.
+
+**Scoring.** The generated SQL runs against DuckDB and its result is compared
+with the result of the benchmark's own reference SQL. Same rows and same values
+means correct. Row and column order do not matter. Failures are classified by
+reason, and that breakdown proved more useful than the score.
+
 **42 of 44 questions.** Two are excluded because their *reference* SQL cannot run
-in DuckDB, so there is no ground truth to compare against. One uses BigQuery's
-`DATE_DIFF(a, b, "day")`, the other contains MySQL style `#` comments. The
-harness reports these as skipped, not failed.
+in DuckDB, so there is no ground truth. One uses BigQuery's
+`DATE_DIFF(a, b, "day")`, the other has MySQL style `#` comments.
+
+**Determinism** was checked with three identical runs of `04_floor_test.py`,
+which is one question under five conditions, not the full 42. Identical output
+each time.
 
 **Where the documents came from.** `v1` and `v2` were written from the DDL
 foreign keys, the CSV contents and the benchmark's OWL ontology. `v3` was written
-from the loaded schema and row contents, with the question list deliberately not
+from the loaded schema and row contents with the question list deliberately not
 consulted. No document was written from the reference SQL in `questions.json`,
-which contains the answers.
+which holds the answers.
 
 That said, `v1` and `v2` were iterated against failures on the simple questions,
 and diagnosing those failures did involve reading reference SQL. So **`v2`'s
-61.5% is optimistic** and should be read as close to a ceiling rather than a
-typical result. `v3`, written without any question knowledge, is the clean
-measurement, and it is the one that got worse.
+61.5% is optimistic** and should be read as near a ceiling. `v3`, written without
+question knowledge, is the clean measurement, and it is the one that got worse.
 
 ## What this does not show
 
 Being clear about this matters more than the numbers.
 
-**One model, and a small one.** Everything here is `qwen2.5-coder:3b`. A larger
-model may be less suggestible and the interference in `v3` may shrink or vanish.
-Until someone runs it, treat the mechanism as demonstrated and the size of the
-effect as unknown.
+**The effective sample is query patterns, not questions.** This is the most
+important caveat here. `v2`'s 8 passes on the simple questions are **three
+distinct query shapes**: a marker-table join counted four times, a role join
+counted twice, and a plain single-table select counted twice. The six `v3`
+regressions are **two shapes**. So "eight passes" and "six regressions" are far
+less independent than they look, and no statistical claim should be built on
+them. The direction of the effects is large and consistent; their precision is
+not established.
 
-**Small numbers.** The simple-question group is 13 questions. 8 versus 3 is a
-real drop but a wide interval. Nothing here supports a precise effect size.
+**One model, and a small one.** Everything is `qwen2.5-coder:3b`. A larger model
+may be less suggestible, and the `v3` interference may shrink or vanish. Treat
+the mechanisms as demonstrated and the magnitudes as unknown.
 
-**The scoring is weak on data this small, and this is the biggest problem.**
-Most tables hold 2 to 8 rows. **39 of the 42 questions have a correct answer of
-one or two rows, and 14 expect exactly one.** A wrong query that returns a
-plausible row scores as correct.
+**The scoring is weak on data this small.** Most tables hold 2 to 8 rows. **39 of
+the 42 questions have a correct answer of one or two rows, and 14 expect exactly
+one.** A wrong query returning a plausible row scores as correct, and `v4`'s 2019
+question is a demonstrated case. Read every figure with about a one question
+margin, 2.4 percentage points. The standard fix is test suite accuracy, running
+each query against several database states. Not implemented here.
 
-That is not hypothetical. `v4` passes the 2019 question with two irrelevant
-joins, purely because those joins happen to drop no rows. At least one pass in
-the table above is luck rather than understanding, and there may be more. Read
-every figure with about a one question margin, which is 2.4 percentage points.
-The standard fix is test suite accuracy, running each query against several
-database states so an accidental match on one state gets caught. It is not
-implemented here.
+**The ontology was tested without its mappings, on purpose.** The benchmark ships
+an R2RML file that bridges ontology to schema, and I did not include it. So the
+`owl` result shows what an unmapped ontology does, not what the original research
+measured. Testing ontology plus mappings is the obvious next run.
 
-**`v3` changed seven things at once**, so its score alone cannot attribute the
-damage. Two things supply the attribution instead: the per question SQL, and
-`v4`, which isolates the corrections from the additions and recovers five of the
-six losses.
-
-**Nothing here measures a commercial semantic layer.** A Markdown file pasted
-into a prompt is the cheapest possible version of the idea. A real semantic layer
-also constrains how the query is generated and validates it before running it,
-neither of which is tested.
+**Nothing here measures a commercial semantic layer.** A file pasted into a
+prompt is the cheapest possible version of the idea. A real semantic layer also
+constrains how the query is generated and validates it before running, neither of
+which is tested.
 
 ## Background
 
@@ -404,8 +488,7 @@ neither of which is tested.
   generated query against the ontology before running it.
 - [Semantic Layer vs. Text-to-SQL: 2026 Benchmark
   Update](https://docs.getdbt.com/blog/semantic-layer-vs-text-to-sql-2026). It
-  reports near perfect accuracy inside modelled scope and zero outside it. The
-  coverage effect in section 2 is the same shape.
+  reports near perfect accuracy inside modelled scope and zero outside it.
 - [datadotworld/cwd-benchmark-data](https://github.com/datadotworld/cwd-benchmark-data)
   holds the data, ontology, mappings and questions, Apache 2.0.
 
@@ -420,10 +503,11 @@ Power BI semantic model and reports what it would still need to support an
 ontology.
 
 The two repositories are halves of the same question. This one asks whether
-written definitions help and by how much. That one asks what your existing
-models are already missing.
+written definitions help and which kind. That one asks what your existing models
+are already missing.
 
 ## Licence
 
-MIT, see `LICENSE`. The benchmark data belongs to data.world under Apache 2.0
-and is not included here, see `NOTICE`.
+MIT, see `LICENSE`. The benchmark data belongs to data.world under Apache 2.0,
+is not included here, and its licence is in `LICENSE-Apache-2.0.txt`. See
+`NOTICE`.

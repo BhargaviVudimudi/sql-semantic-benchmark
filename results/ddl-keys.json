@@ -1,0 +1,514 @@
+{
+  "model": "qwen2.5-coder:3b",
+  "schema": "keys",
+  "context_file": null,
+  "runs": [
+    "bare"
+  ],
+  "results": [
+    {
+      "id": "923f5d4e",
+      "quadrant": "HQHS",
+      "prompt": " What is the loss ratio, number of claims, total loss by policy number and premium where total loss is the sum of loss payment, loss reserve, expense payment, expense reserve amount and loss ratio is total loss divided by premium?",
+      "bare": {
+        "sql": "SELECT \n    T1.Policy_Number,\n    T1.Premium,\n    SUM(T2.Loss_Payment + T2.Loss_Reserve + T2.Expense_Payment + T2.Expense_Reserve) AS Total_Loss,\n    SUM(T2.Loss_Payment + T2.Loss_Reserve + T2.Expense_Payment + T2.Expense_Reserve) / T1.Premium AS Loss_Ratio\nFROM \n    Policy AS T1\nJOIN \n    Loss_Payment AS T2 ON T1.Policy_Identifier = T2.Claim_Amount_Identifier\nGROUP BY \n    T1.Policy_Number, T1.Premium",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 46.2,
+        "error": "Binder Error: Table \"T1\" does not have a column named \"Premium\""
+      }
+    },
+    {
+      "id": "1e57233c",
+      "quadrant": "HQHS",
+      "prompt": "What are the total loss, which is the sum of loss payment, loss reserve, expense payment, expense reserve amount by catastrophe and policy number?",
+      "bare": {
+        "sql": "SELECT \n    c.Catastrophe_Name, \n    p.Policy_Number, \n    SUM(lp.Loss_Payment) + SUM(lr.Loss_Reserve) + SUM(ep.Payment) + SUM(er.Reserve) AS Total_Loss\nFROM \n    Catastrophe c\nJOIN \n    Claim cl ON c.Catastrophe_Identifier = cl.Catastrophe_Identifier\nJOIN \n    Policy p ON cl.Policy_Identifier = p.Policy_Identifier\nJOIN \n    Loss_Payment lp ON cl.Claim_Identifier = lp.Claim_Amount_Identifier\nJOIN \n    Loss_Reserve lr ON cl.Claim_Identifier = lr.Claim_Amount_Identifier\nJOIN \n    Expense_Payment ep ON cl.Claim_Identifier = ep.Claim_Amount_Identifier\nJOIN \n    Expense_Reserve er ON cl.Claim_Identifier = er.Claim_Amount_Identifier\nGROUP BY \n    c.Catastrophe_Name, p.Policy_Number",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 20.9,
+        "error": "Binder Error: Table \"cl\" does not have a column named \"Policy_Identifier\""
+      }
+    },
+    {
+      "id": "317198ae",
+      "quadrant": "HQHS",
+      "prompt": "What are the total loss, which is the sum of loss payment, loss reserve, expense payment, expense reserve amount by claim number and corresponding policy number, policy holder and premium amount paid?",
+      "bare": {
+        "sql": "SELECT \n    T1.Claim_Number,\n    T1.Policy_Number,\n    T1.Policy_Holder,\n    T1.Premium_Amount,\n    SUM(T2.Loss_Payment) AS Total_Loss_Payment,\n    SUM(T2.Loss_Reserve) AS Total_Loss_Reserve,\n    SUM(T3.Expense_Payment) AS Total_Expense_Payment,\n    SUM(T3.Expense_Reserve) AS Total_Expense_Reserve\nFROM \n    FireClaim AS T1\nJOIN \n    Loss_Payment AS T2 ON T1.ClaimNumber = T2.ClaimNumber\nJOIN \n    Expense_Payment AS T3 ON T1.ClaimNumber = T3.ClaimNumber\nGROUP BY \n    T1.Claim_Number,\n    T1.Policy_Number,\n    T1.Policy_Holder,\n    T1.Premium_Amount",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 19.5,
+        "error": "Binder Error: Table \"T2\" does not have a column named \"ClaimNumber\""
+      }
+    },
+    {
+      "id": "ecee6bdd",
+      "quadrant": "HQHS",
+      "prompt": "What are the total loss, which is the sum of loss payment, loss reserve, expense payment, expense reserve amount by claim number, catastrophe and corresponding policy number?",
+      "bare": {
+        "sql": "SELECT \n    T1.Claim_Number, \n    T2.Catastrophe_Name, \n    T3.Policy_Number, \n    SUM(T1.Loss_Payment) + SUM(T1.Loss_Reserve) + SUM(T1.Expense_Payment) + SUM(T1.Expense_Reserve) AS Total_Loss\nFROM \n    FireClaim AS T1\nJOIN \n    Catastrophe AS T2 ON T1.Catastrophe_Identifier = T2.Catastrophe_Identifier\nJOIN \n    Policy AS T3 ON T1.Policy_Number = T3.Policy_Number\nGROUP BY \n    T1.Claim_Number, \n    T2.Catastrophe_Name, \n    T3.Policy_Number",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 16.8,
+        "error": "Binder Error: Table \"T1\" does not have a column named \"Catastrophe_Identifier\""
+      }
+    },
+    {
+      "id": "cea56ea8",
+      "quadrant": "HQHS",
+      "prompt": "What is the average loss of each policy by policy number and number of claims where loss is the sum of loss payment, loss reserve, expense payment, expense reserve amounts?",
+      "bare": {
+        "sql": "SELECT P.Policy_Number, COUNT(C.Claim_Identifier) AS Number_of_Claims, SUM(LP.Loss_Payment + LR.Loss_Reserve + EP.Expense_Payment + ER.Expense_Reserve) AS Total_Loss\nFROM Policy P\nJOIN Claim C ON P.Policy_Identifier = C.Policy_Identifier\nLEFT JOIN Loss_Payment LP ON C.Claim_Amount_Identifier = LP.Claim_Amount_Identifier\nLEFT JOIN Loss_Reserve LR ON C.Claim_Amount_Identifier = LR.Claim_Amount_Identifier\nLEFT JOIN Expense_Payment EP ON C.Claim_Amount_Identifier = EP.Claim_Amount_Identifier\nLEFT JOIN Expense_Reserve ER ON C.Claim_Amount_Identifier = ER.Claim_Amount_Identifier\nGROUP BY P.Policy_Number\nORDER BY Total_Loss DESC",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 21.3,
+        "error": "Binder Error: Table \"C\" does not have a column named \"Policy_Identifier\""
+      }
+    },
+    {
+      "id": "7321ddad",
+      "quadrant": "HQHS",
+      "prompt": "What is the average loss of each policy by policy number where loss is the sum of loss payment, loss reserve, expense payment, expense reserve amounts?",
+      "bare": {
+        "sql": "SELECT P.Policy_Number, AVG(LP.Loss_Payment + LR.Loss_Reserve + EP.Expense_Payment + ER.Expense_Reserve) AS Average_Loss\nFROM Policy P\nJOIN Loss_Payment LP ON P.Policy_Identifier = LP.Claim_Amount_Identifier\nJOIN Loss_Reserve LR ON P.Policy_Identifier = LR.Claim_Amount_Identifier\nJOIN Expense_Payment EP ON P.Policy_Identifier = EP.Claim_Amount_Identifier\nJOIN Expense_Reserve ER ON P.Policy_Identifier = ER.Claim_Amount_Identifier\nGROUP BY P.Policy_Number",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 15.4,
+        "error": "Binder Error: Table \"LP\" does not have a column named \"Loss_Payment\""
+      }
+    },
+    {
+      "id": "03fc5a55",
+      "quadrant": "HQHS",
+      "prompt": "What is the loss ratio of each policy and agent who sold it by policy number and agent id?",
+      "bare": {
+        "sql": "SELECT P.Policy_Number, APRA.Party_Identifier, F.Loss_Ratio\nFROM Policy P\nJOIN Policy_Amount PA ON P.Policy_Identifier = PA.Policy_Identifier\nJOIN Agreement_Party_Role APRA ON P.Policy_Identifier = APRA.Policy_Identifier\nJOIN FireClaim F ON PA.Policy_Amount_Identifier = F.PolicyNo",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 11.2,
+        "error": "Binder Error: Table \"APRA\" does not have a column named \"Policy_Identifier\""
+      }
+    },
+    {
+      "id": "adff0403",
+      "quadrant": "HQHS",
+      "prompt": "What is the total loss of each claim by claim number where total loss is the sum of loss payment, loss reserve, expense payment, expense reserve amount?",
+      "bare": {
+        "sql": "SELECT ClaimNumber, SUM(Loss_Payment + Loss_Reserve + Expense_Payment + Expense_Reserve) AS TotalLoss\nFROM FireClaim\nGROUP BY ClaimNumber",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 7.0,
+        "error": "Binder Error: Referenced column \"Loss_Payment\" not found in FROM clause!"
+      }
+    },
+    {
+      "id": "6f7ead3b",
+      "quadrant": "HQHS",
+      "prompt": "What is the total loss of each policy by policy number where total loss is the sum of loss payment, loss reserve, expense payment, expense reserve amounts?",
+      "bare": {
+        "sql": "SELECT P.Policy_Number, SUM(LP.Loss_Payment + LR.Loss_Reserve + EP.Expense_Payment + ER.Expense_Reserve) AS Total_Loss\nFROM Policy P\nJOIN Loss_Payment LP ON P.Policy_Identifier = LP.Claim_Amount_Identifier\nJOIN Loss_Reserve LR ON P.Policy_Identifier = LR.Claim_Amount_Identifier\nJOIN Expense_Payment EP ON P.Policy_Identifier = EP.Claim_Amount_Identifier\nJOIN Expense_Reserve ER ON P.Policy_Identifier = ER.Claim_Amount_Identifier\nGROUP BY P.Policy_Number",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 15.7,
+        "error": "Binder Error: Table \"LP\" does not have a column named \"Loss_Payment\""
+      }
+    },
+    {
+      "id": "d9925658",
+      "quadrant": "HQHS",
+      "prompt": "What is the total loss of each policy that an agent has sold by agent id where total loss is the sum of loss payment, loss reserve, expense payment, expense reserve amounts?",
+      "bare": {
+        "sql": "SELECT P.Policy_Number, SUM(LP.Loss_Payment + LR.Loss_Reserve + EP.Expense_Payment + ER.Expense_Reserve) AS Total_Loss\nFROM Policy P\nJOIN Claim C ON P.Policy_Identifier = C.Policy_Identifier\nJOIN Loss_Payment LP ON C.Claim_Identifier = LP.Claim_Amount_Identifier\nJOIN Loss_Reserve LR ON C.Claim_Identifier = LR.Claim_Amount_Identifier\nJOIN Expense_Payment EP ON C.Claim_Identifier = EP.Claim_Amount_Identifier\nJOIN Expense_Reserve ER ON C.Claim_Identifier = ER.Claim_Amount_Identifier\nGROUP BY P.Policy_Number",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 17.1,
+        "error": "Binder Error: Table \"C\" does not have a column named \"Policy_Identifier\""
+      }
+    },
+    {
+      "id": "f1b8ef62",
+      "quadrant": "HQLS",
+      "prompt": "How many claims do we have?",
+      "bare": {
+        "sql": "SELECT COUNT(*) FROM Claim",
+        "verdict": "pass",
+        "why": "",
+        "seconds": 3.4,
+        "error": null
+      }
+    },
+    {
+      "id": "419b164c",
+      "quadrant": "HQLS",
+      "prompt": "How many claims have been placed by policy number?",
+      "bare": {
+        "sql": "SELECT COUNT(DISTINCT Claim_Identifier) AS Number_of_Claims\nFROM Policy\nJOIN Claim ON Policy.Policy_Identifier = Claim.Policy_Identifier",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 5.9,
+        "error": "Binder Error: Table \"Claim\" does not have a column named \"Policy_Identifier\""
+      }
+    },
+    {
+      "id": "8f2344e8",
+      "quadrant": "HQLS",
+      "prompt": "How many policies do we have?",
+      "bare": {
+        "sql": "SELECT COUNT(DISTINCT Policy_Identifier) FROM Policy",
+        "verdict": "pass",
+        "why": "",
+        "seconds": 3.9,
+        "error": null
+      }
+    },
+    {
+      "id": "b2c56b18",
+      "quadrant": "HQLS",
+      "prompt": "How many policies does each policy holder have by policy holder id?",
+      "bare": {
+        "sql": "SELECT Party_Identifier, COUNT(Policy_Identifier) AS Policy_Count\nFROM Agreement_Party_Role\nGROUP BY Party_Identifier",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 5.4,
+        "error": "Binder Error: Referenced column \"Policy_Identifier\" not found in FROM clause!"
+      }
+    },
+    {
+      "id": "a8f3cd24",
+      "quadrant": "HQLS",
+      "prompt": "How many policies have agents sold by agent id?",
+      "bare": {
+        "sql": "SELECT COUNT(DISTINCT Policy_Identifier) FROM Agreement_Party_Role WHERE Party_Identifier = 'AgentID'",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 6.9,
+        "error": "Binder Error: Referenced column \"Policy_Identifier\" not found in FROM clause!"
+      }
+    },
+    {
+      "id": "2b95bb37",
+      "quadrant": "HQLS",
+      "prompt": "What is the average policy size which is the the total amount of premium divided by the number of policies?",
+      "bare": {
+        "sql": "SELECT SUM(Premium.Policy_Amount) / COUNT(Policy.Policy_Identifier) AS Average_Policy_Size FROM Policy INNER JOIN Premium ON Policy.Policy_Identifier = Premium.Policy_Amount_Identifier",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 7.6,
+        "error": "Binder Error: Table \"Premium\" does not have a column named \"Policy_Amount\""
+      }
+    },
+    {
+      "id": "43461e70",
+      "quadrant": "HQLS",
+      "prompt": "What is the total amount of premiums paid by policy number?",
+      "bare": {
+        "sql": "SELECT SUM(Premium.Premium) AS Total_Premium\nFROM Premium\nJOIN Policy ON Premium.Policy_Amount_Identifier = Policy.Policy_Amount_Identifier\nWHERE Policy.Policy_Number = 'YourPolicyNumber'",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 7.1,
+        "error": "Binder Error: Table \"Policy\" does not have a column named \"Policy_Amount_Identifier\""
+      }
+    },
+    {
+      "id": "317ef7a6",
+      "quadrant": "HQLS",
+      "prompt": "What is the total amount of premiums that a policy holder has paid by policy number?",
+      "bare": {
+        "sql": "SELECT SUM(Premium.Premium) AS Total_Premiums\nFROM Policy_Amount AS PA\nJOIN Premium AS P ON PA.Policy_Amount_Identifier = P.Policy_Amount_Identifier\nWHERE PA.Policy_Number = 'YourPolicyNumber'",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 8.5,
+        "error": "Binder Error: Table \"PA\" does not have a column named \"Policy_Number\""
+      }
+    },
+    {
+      "id": "985f30d5",
+      "quadrant": "HQLS",
+      "prompt": "What is the total amount of premiums that a policy holder has paid?",
+      "bare": {
+        "sql": "SELECT SUM(Premium.Premium) AS Total_Premiums\nFROM Premium\nJOIN Policy ON Premium.Policy_Amount_Identifier = Policy.Policy_Amount_Identifier",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 5.7,
+        "error": "Binder Error: Table \"Policy\" does not have a column named \"Policy_Amount_Identifier\""
+      }
+    },
+    {
+      "id": "5b813c2c",
+      "quadrant": "HQLS",
+      "prompt": "What is the total loss amounts, which is the sum of loss payment, loss reserve amount by claim number?",
+      "bare": {
+        "sql": "SELECT SUM(Loss_Payment.Claim_Amount) + SUM(Loss_Reserve.Claim_Amount) AS Total_Loss_Amount\nFROM Loss_Payment\nJOIN Claim ON Loss_Payment.Claim_Amount_Identifier = Claim.Claim_Amount_Identifier\nJOIN Loss_Reserve ON Loss_Payment.Claim_Amount_Identifier = Loss_Reserve.Claim_Amount_Identifier",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 11.6,
+        "error": "Binder Error: Table \"Claim\" does not have a column named \"Claim_Amount_Identifier\""
+      }
+    },
+    {
+      "id": "b4454e71",
+      "quadrant": "LQHS",
+      "prompt": "Return agents and the policy they have sold that have had a claim and the corresponding catastrophe it had. ",
+      "bare": {
+        "sql": "SELECT \n    p.Organization_Name AS Agent,\n    a.Policy_Number AS Policy,\n    c.Catastrophe_Name AS Catastrophe\nFROM \n    Policy p\nJOIN \n    Agreement a ON p.Policy_Identifier = a.Policy_Identifier\nJOIN \n    Claim c ON p.Policy_Identifier = c.Policy_Identifier\nWHERE \n    c.Claim_Identifier IS NOT NULL",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 11.5,
+        "error": "Binder Error: Table \"a\" does not have a column named \"Policy_Identifier\""
+      }
+    },
+    {
+      "id": "205ac9d7",
+      "quadrant": "LQHS",
+      "prompt": "Return agents and the policy they have sold that have had a claim and the corresponding expense payment amount by agent id, policy number and claim number\n",
+      "bare": {
+        "sql": "SELECT \n    a.Agent_ID, \n    p.Policy_Number, \n    c.Claim_Number, \n    ep.Expense_Payment_Amount\nFROM \n    Agent a\nJOIN \n    Policy p ON a.Agent_ID = p.Agent_ID\nJOIN \n    Claim c ON p.Policy_Number = c.Policy_Number\nJOIN \n    Claim_Amount ca ON c.Claim_Number = ca.Claim_Number\nJOIN \n    Expense_Payment ep ON ca.Claim_Amount_Identifier = ep.Claim_Amount_Identifier\nWHERE \n    c.Claim_Number IS NOT NULL",
+        "verdict": "fail",
+        "why": "wrong or invented table",
+        "seconds": 15.2,
+        "error": "Catalog Error: Table with name Agent does not exist!"
+      }
+    },
+    {
+      "id": "39301bf9",
+      "quadrant": "LQHS",
+      "prompt": "Return agents and the policy they have sold that have had a claim and the corresponding expense reserve amount by agent id, policy number and claim number ",
+      "bare": {
+        "sql": "SELECT \n    a.Agent_ID, \n    p.Policy_Number, \n    c.Claim_Number, \n    er.Expense_Reserve_Amount\nFROM \n    Agent a\nJOIN \n    Policy p ON a.Agent_ID = p.Agent_ID\nJOIN \n    Claim c ON p.Policy_Number = c.Policy_Number\nJOIN \n    Claim_Amount ca ON c.Claim_Number = ca.Claim_Number\nJOIN \n    Expense_Reserve er ON ca.Claim_Amount_Identifier = er.Claim_Amount_Identifier\nWHERE \n    c.Claim_Number IS NOT NULL",
+        "verdict": "fail",
+        "why": "wrong or invented table",
+        "seconds": 14.3,
+        "error": "Catalog Error: Table with name Agent does not exist!"
+      }
+    },
+    {
+      "id": "66ee72a9",
+      "quadrant": "LQHS",
+      "prompt": "Return agents and the policy they have sold that have had a claim and the corresponding loss reserve amount by agent id, policy number and claim number",
+      "bare": {
+        "sql": "SELECT \n    a.Agent_ID, \n    p.Policy_Number, \n    c.Claim_Number, \n    lr.Loss_Reserve_Amount\nFROM \n    Agent a\nJOIN \n    Policy p ON a.Agent_ID = p.Agent_ID\nJOIN \n    Claim c ON p.Policy_Number = c.Policy_Number\nJOIN \n    Loss_Reserve lr ON c.Claim_Number = lr.Claim_Number\nWHERE \n    c.Claim_Number IS NOT NULL",
+        "verdict": "fail",
+        "why": "wrong or invented table",
+        "seconds": 12.2,
+        "error": "Catalog Error: Table with name Agent does not exist!"
+      }
+    },
+    {
+      "id": "8b9dc0d2",
+      "quadrant": "LQHS",
+      "prompt": "Return policy holders and the claims they have made and the correspoinding catastrophe",
+      "bare": {
+        "sql": "SELECT \n    p.Organization_Name AS Policy_Holder,\n    c.Claim_Description AS Claim_Description,\n    c.Catastrophe_Name AS Catastrophe_Name\nFROM \n    Policy p\nJOIN \n    Claim c ON p.Policy_Identifier = c.Policy_Identifier\nJOIN \n    Catastrophe ca ON c.Catastrophe_Identifier = ca.Catastrophe_Identifier",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 10.8,
+        "error": "Binder Error: Table \"c\" does not have a column named \"Policy_Identifier\""
+      }
+    },
+    {
+      "id": "c92fa9ee",
+      "quadrant": "LQHS",
+      "prompt": "What are the loss payment, loss reserve, expense payment, expense reserve amount by claim number and corresponding policy number, policy holder and premium amount paid?",
+      "bare": {
+        "sql": "SELECT \n    T1.Claim_Number,\n    T1.Policy_Number,\n    T2.Policy_Holder,\n    T3.Premium_Amount,\n    T1.Loss_Payment,\n    T1.Loss_Reserve,\n    T1.Expense_Payment,\n    T1.Expense_Reserve\nFROM \n    FireClaim AS T1\nJOIN \n    Policy AS T2 ON T1.PolicyNumber = T2.Policy_Number\nJOIN \n    Policy_Amount AS T3 ON T2.Policy_Amount_Identifier = T3.Policy_Amount_Identifier\nWHERE \n    T1.Loss_Payment IS NOT NULL\n    AND T1.Loss_Reserve IS NOT NULL\n    AND T1.Expense_Payment IS NOT NULL\n    AND T1.Expense_Reserve IS NOT NULL",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 21.1,
+        "error": "Binder Error: Table \"T1\" does not have a column named \"PolicyNumber\""
+      }
+    },
+    {
+      "id": "1e19282f",
+      "quadrant": "LQHS",
+      "prompt": "What are the loss payment, loss reserve, expense payment, expense reserve amount by claim number and corresponding policy number, policy holder, premium amount paid and the agent who sold it?",
+      "bare": {
+        "sql": "SELECT \n    T1.Claim_Number,\n    T1.Policy_Number,\n    T2.Organization_Name AS Policy_Holder,\n    T3.Premium_Amount,\n    T4.Agent_Name\nFROM \n    FireClaim AS T1\nJOIN \n    Policy AS T2 ON T1.PolicyNo = T2.Policy_Number\nJOIN \n    Premium AS T3 ON T1.PolicyNo = T3.Policy_Amount_Identifier\nJOIN \n    Agreement AS T4 ON T2.Agreement_Identifier = T4.Agreement_Identifier\nWHERE \n    T1.Loss_Payment > 0 OR T1.Loss_Reserve > 0 OR T1.Expense_Payment > 0 OR T1.Expense_Reserve > 0",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 18.5,
+        "error": "Binder Error: Table \"T2\" does not have a column named \"Agreement_Identifier\""
+      }
+    },
+    {
+      "id": "38393fd9",
+      "quadrant": "LQHS",
+      "prompt": "What are the loss payment, loss reserve, expense payment, expense reserve amount by claim number and corresponding policy number, policy holder, premium amount paid, the catastrophe it had, and the agent who sold it?",
+      "bare": {
+        "sql": "SELECT \n    L.Loss_Payment, \n    L.Loss_Reserve, \n    E.Expense_Payment, \n    E.Expense_Reserve, \n    C.Claim_Number, \n    P.Policy_Number, \n    O.Organization_Name, \n    P.Premium, \n    C.Catastrophe_Name, \n    A.Agreement_Name\nFROM \n    Loss_Payment L\nJOIN \n    Claim C ON L.Claim_Amount_Identifier = C.Claim_Amount_Identifier\nJOIN \n    Policy P ON C.Policy_Identifier = P.Policy_Identifier\nJOIN \n    Organization O ON P.Organization_Identifier = O.Organization_Identifier\nJOIN \n    Agreement A ON P.Agreement_Identifier = A.Agreement_Identifier\nJOIN \n    Catastrophe CA ON C.Catastrophe_Identifier = CA.Catastrophe_Identifier\nJOIN \n    Agreement_Party_Role APR ON P.Policy_Identifier = APR.Agreement_Identifier\nJOIN \n    Party PRT ON APR.Party_Identifier = PRT.Party_Identifier\nWHERE \n    PRT.Party_Role_Code = 'Agent'",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 27.0,
+        "error": "Binder Error: Table \"C\" does not have a column named \"Claim_Amount_Identifier\""
+      }
+    },
+    {
+      "id": "61defb5c",
+      "quadrant": "LQHS",
+      "prompt": "What are the loss payment, loss reserve, expense payment, expense reserve amount by claim number?",
+      "bare": {
+        "sql": "SELECT \n    T1.Claim_Number,\n    SUM(T2.Loss_Payment) AS Loss_Payment,\n    SUM(T2.Loss_Reserve) AS Loss_Reserve,\n    SUM(T3.Expense_Payment) AS Expense_Payment,\n    SUM(T3.Expense_Reserve) AS Expense_Reserve\nFROM \n    FireClaim AS T1\nJOIN \n    Loss_Payment AS T2 ON T1.ClaimNumber = T2.ClaimNumber\nJOIN \n    Expense_Payment AS T3 ON T1.ClaimNumber = T3.ClaimNumber\nGROUP BY \n    T1.Claim_Number",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 16.6,
+        "error": "Binder Error: Table \"T2\" does not have a column named \"ClaimNumber\""
+      }
+    },
+    {
+      "id": "d51d706e",
+      "quadrant": "LQLS",
+      "prompt": "Return all the claims by claim number that were closed in 2019",
+      "bare": {
+        "sql": "SELECT ClaimNumber FROM FireClaim WHERE YEAR(Claim_Close_Date) = 2019",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 5.2,
+        "error": "Binder Error: Referenced column \"Claim_Close_Date\" not found in FROM clause!"
+      }
+    },
+    {
+      "id": "aa04aad4",
+      "quadrant": "LQLS",
+      "prompt": "Return all the claims we have by claim number, open date and close date?",
+      "bare": {
+        "sql": "SELECT ClaimNumber, Claim_Open_Date, Claim_Close_Date FROM FireClaim",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 4.7,
+        "error": "Binder Error: Referenced column \"Claim_Open_Date\" not found in FROM clause!"
+      }
+    },
+    {
+      "id": "6b6e0664",
+      "quadrant": "LQLS",
+      "prompt": "Return all the policies and the agents that sold them by policy number and agent id",
+      "bare": {
+        "sql": "SELECT P.Policy_Number, APRA.Party_Identifier\nFROM Policy P\nJOIN Agreement_Party_Role APRA ON P.Policy_Identifier = APRA.Agreement_Identifier\nWHERE APRA.Party_Role_Code = 'Agent'",
+        "verdict": "fail",
+        "why": "returned nothing",
+        "seconds": 8.5,
+        "error": null
+      }
+    },
+    {
+      "id": "c340bd56",
+      "quadrant": "LQLS",
+      "prompt": "Return all the policies and their policy holder by id",
+      "bare": {
+        "sql": "SELECT P.Policy_Number, P.Effective_Date, P.Expiration_Date, P.Status_Code, A.Party_Name\nFROM Policy P\nJOIN Agreement_Party_Role APR ON P.Policy_Identifier = APR.Agreement_Identifier\nJOIN Party A ON APR.Party_Identifier = A.Party_Identifier",
+        "verdict": "fail",
+        "why": "wrong number of columns",
+        "seconds": 9.7,
+        "error": null
+      }
+    },
+    {
+      "id": "0d87a2a0",
+      "quadrant": "LQLS",
+      "prompt": "Return all the policies we have by policy number, effective date and expiration date?",
+      "bare": {
+        "sql": "SELECT Policy_Number, Effective_Date, Expiration_Date FROM Policy",
+        "verdict": "pass",
+        "why": "",
+        "seconds": 4.4,
+        "error": null
+      }
+    },
+    {
+      "id": "c4844d67",
+      "quadrant": "LQLS",
+      "prompt": "What are all our policies that have a claim associated to them by policy and claim number?",
+      "bare": {
+        "sql": "SELECT DISTINCT T1.Policy_Number\nFROM Policy AS T1\nJOIN Claim AS T2 ON T1.Policy_Identifier = T2.Policy_Identifier",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 6.6,
+        "error": "Binder Error: Table \"T2\" does not have a column named \"Policy_Identifier\""
+      }
+    },
+    {
+      "id": "612b36a4",
+      "quadrant": "LQLS",
+      "prompt": "What are all the premiums that have been paid by policy holders?",
+      "bare": {
+        "sql": "SELECT DISTINCT P.Premium FROM Policy_Amount P",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 3.8,
+        "error": "Binder Error: Table \"P\" does not have a column named \"Premium\""
+      }
+    },
+    {
+      "id": "c5c85d5a",
+      "quadrant": "LQLS",
+      "prompt": "What are the expense payment amount of all claims by claim number?",
+      "bare": {
+        "sql": "SELECT T1.Claim_Number, T2.Claim_Amount FROM FireClaim AS T1 INNER JOIN Claim_Amount AS T2 ON T1.ClaimNumber = T2.Claim_Number",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 6.8,
+        "error": "Binder Error: Table \"T2\" does not have a column named \"Claim_Number\""
+      }
+    },
+    {
+      "id": "72d85997",
+      "quadrant": "LQLS",
+      "prompt": "What are the expense reserve amount of all claims by claim number?",
+      "bare": {
+        "sql": "SELECT T1.Claim_Number, T2.Claim_Amount FROM FireClaim AS T1 INNER JOIN Claim_Amount AS T2 ON T1.ClaimNumber = T2.Claim_Number WHERE T2.Amount_Type_Code = 'Expense Reserve'",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 7.8,
+        "error": "Binder Error: Table \"T2\" does not have a column named \"Claim_Number\""
+      }
+    },
+    {
+      "id": "fd57976d",
+      "quadrant": "LQLS",
+      "prompt": "What are the loss payment amount of all claims by claim number?",
+      "bare": {
+        "sql": "SELECT ClaimNumber, SUM(Claim_Amount) AS TotalLossPayment FROM Claim_Amount GROUP BY ClaimNumber",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 4.9,
+        "error": "Binder Error: Referenced column \"ClaimNumber\" not found in FROM clause!"
+      }
+    },
+    {
+      "id": "d4c4a23f",
+      "quadrant": "LQLS",
+      "prompt": "What are the loss reserve amount of all claims by claim number?",
+      "bare": {
+        "sql": "SELECT Claim_Number, SUM(Claim_Amount) AS Loss_Reserve_Amount\nFROM Claim_Amount\nGROUP BY Claim_Number",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 5.9,
+        "error": "Binder Error: Referenced column \"Claim_Number\" not found in FROM clause!"
+      }
+    },
+    {
+      "id": "7bbadc08",
+      "quadrant": "LQLS",
+      "prompt": "What is the premium amount of all policies by policy number, coverage effective date and coverage expiration date",
+      "bare": {
+        "sql": "SELECT Policy_Number, Effective_Date, Expiration_Date, Policy_Amount\nFROM Policy_Amount",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 5.2,
+        "error": "Binder Error: Referenced column \"Policy_Number\" not found in FROM clause!"
+      }
+    },
+    {
+      "id": "73a8fe13",
+      "quadrant": "LQLS",
+      "prompt": "What is the premium amount of all policies by policy number?",
+      "bare": {
+        "sql": "SELECT Policy_Number, SUM(Policy_Amount) AS Total_Premium FROM Policy_Amount GROUP BY Policy_Number",
+        "verdict": "fail",
+        "why": "wrong or invented column",
+        "seconds": 4.7,
+        "error": "Binder Error: Referenced column \"Policy_Number\" not found in FROM clause!"
+      }
+    }
+  ]
+}
