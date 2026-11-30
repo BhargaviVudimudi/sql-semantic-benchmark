@@ -1,37 +1,5 @@
 # sql-semantic-benchmark
 
-> ## Correction in progress, 29 November 2026
->
-> **The `v3` and `owl` results below are not valid and are being re-measured.**
->
-> The harness never pinned Ollama's context window, so it ran at the 4096 token
-> default. The `v3` and `owl` prompts are both over 4,400 tokens, so the model
-> was silently given a truncated document. Those two conditions did not measure
-> what this README says they measured. Everything that depends on them is
-> withdrawn until the reruns finish: the interference mechanism in Part C, the
-> claim that an unmapped ontology is worse than nothing, and the `v4` isolation
-> that was compared against `v3`.
->
-> Re-running the same questions with the window pinned changes 11 of 13 answers,
-> so the effect is large.
->
-> **A second problem found at the same time.** Even with settings matched, two
-> runs of the same 13 questions differ on two of them, one cosmetically and one
-> substantively. Temperature zero does not give bit-identical output here. So
-> this benchmark has a noise floor of roughly one question in thirteen, and any
-> result smaller than that, including `v4`'s net-zero movement, is noise rather
-> than an effect.
->
-> **What is unaffected**, because those prompts are well under 4096 tokens: the
-> `bare`, `keys`, `v1`, `v2` and `v4` runs. So Part A section 1, Part A section
-> 3 and Part B still stand, and the gain from 7.7% to 61.5% is far outside the
-> noise floor.
->
-> The harness now takes `--num-ctx` and prints the prompt size and a warning at
-> the start of every run. This section will be removed and the numbers corrected
-> once the reruns are done.
-
-
 **Does explaining your data to an AI actually make it better at querying your
 data? Measured six ways, on a public benchmark, with the raw results included.**
 
@@ -265,11 +233,11 @@ corrects three statements `v2` got wrong. I verified every factual claim in it
 against the database before running it.
 
 It scored 11.9% against `v2`'s 23.8%. On the simple questions, 23.1% against
-61.5%. One question fixed, six broken.
+61.5%. **Nothing fixed, five broken.**
 
 **Every sentence that caused a failure was true.**
 
-### How a true statement broke four questions
+### How a true statement broke two questions
 
 `v3` says this, correctly, about policy money:
 
@@ -280,17 +248,17 @@ True of the `Policy_Amount` table. The model applied it to a different one:
 
 ```sql
 -- v2, correct
-SELECT T1.Company_Claim_Number, SUM(T2.Claim_Amount) AS Expense_Payment_Amount
+SELECT T1.Company_Claim_Number, SUM(T2.Claim_Amount) AS Loss_Payment_Amount
 FROM Claim AS T1
 JOIN Claim_Amount AS T2 ON T1.Claim_Identifier = T2.Claim_Identifier
-JOIN Expense_Payment AS T3 ON T2.Claim_Amount_Identifier = T3.Claim_Amount_Identifier
+JOIN Loss_Payment AS T3 ON T2.Claim_Amount_Identifier = T3.Claim_Amount_Identifier
 GROUP BY T1.Company_Claim_Number
 
 -- v3, returns nothing at all
 SELECT T1.Company_Claim_Number, T2.Claim_Amount
 FROM Claim AS T1
-JOIN Claim_Amount AS T2 ON T1.Claim_Identifier = T2.Claim_Identifier
-WHERE T2.Amount_Type_Code = 'Expense Payment'
+INNER JOIN Claim_Amount AS T2 ON T1.Claim_Identifier = T2.Claim_Identifier
+WHERE T2.Amount_Type_Code = 'Loss Payment'
 ```
 
 `Claim_Amount.Amount_Type_Code` is empty in this data. The query runs, raises no
@@ -298,7 +266,8 @@ error, returns zero rows.
 
 Both documents warn that the column is empty. `v3` says it explicitly. **The
 warning lost to the analogy.** Across all 42 answers, queries touching
-`Amount_Type_Code` went from 4 under `v2` to 10 under `v3`.
+`Amount_Type_Code` went from 4 under `v2` to 7 under `v3`. The loss reserve
+question broke the same way.
 
 Two more broke for a related reason. `v3` documents `Assesment_Party_Role`, a
 real table recording who performed an underwriting assessment. Asked which agent
@@ -306,11 +275,13 @@ sold each policy, the model abandoned the correct `Agreement_Party_Role` and
 joined through assessments instead. Documenting a real, similarly named table
 made the correct one ambiguous.
 
+The fifth loss needs no explanation beyond the noise floor described below.
+
 See any of this yourself:
 
 ```bash
 python 05_report.py --moved v2 v3
-python 05_report.py --sql "expense payment amount"
+python 05_report.py --sql "loss payment amount"
 ```
 
 The second prints the SQL every version produced for one question, side by side.
@@ -367,11 +338,11 @@ confident names for things it cannot query.
 information reduced accuracy, because new facts compete with the facts the
 answer needs. Restraint matters as much as coverage.
 
-**There is a floor of instability.** Temperature zero makes the model
-deterministic, not stable. The document is part of the prompt, so an edit
-anywhere can flip an answer the edit has nothing to do with. Here that runs to
-about one question per small edit, the same size as a real correction's gain.
-**Changes smaller than a subject area cannot be evaluated on 42 questions.**
+**There is a floor of instability, and it is measured.** Temperature zero does
+not give bit-identical output on CPU inference. Repeating a run with identical
+settings changes roughly one question in thirteen. So **changes smaller than a
+subject area cannot be evaluated on 42 questions**, and `v4`'s net-zero movement
+against `v2` is noise, not a finding.
 
 **Narrow was not a weakness.** `v2` is the narrowest document that says anything
 useful, and it is the best performer. Scope discipline is what makes one of
@@ -403,15 +374,16 @@ ollama pull qwen2.5-coder:3b
 
 # the plain English note
 python 03_benchmark.py --context contexts/v2.md --runs bare,context \
-    --out results/my-run.json
+    --num-ctx 8192 --out results/my-run.json
 
 # the schema with its declared keys
-python 03_benchmark.py --schema keys --runs bare --out results/my-keys.json
+python 03_benchmark.py --schema keys --runs bare \
+    --num-ctx 8192 --out results/my-keys.json
 
 # the ontology
 python 03_benchmark.py --runs context \
     --context cwd-benchmark-data/ACME_Insurance/ontology/insurance.ttl \
-    --out results/my-owl.json
+    --num-ctx 8192 --timeout 900 --out results/my-owl.json
 ```
 
 About 20 minutes per 42 questions on a laptop CPU.
@@ -467,9 +439,26 @@ reason, and that breakdown proved more useful than the score.
 in DuckDB, so there is no ground truth. One uses BigQuery's
 `DATE_DIFF(a, b, "day")`, the other has MySQL style `#` comments.
 
-**Determinism** was checked with three identical runs of `04_floor_test.py`,
-which is one question under five conditions, not the full 42. Identical output
-each time.
+**The context window is pinned, and this mattered.** Every run above sets
+`--num-ctx 8192`. Earlier runs did not set it at all, so Ollama used its 4096
+default, and the `v3` and `owl` prompts are both over 4,400 tokens. Those two
+conditions were being fed a silently truncated document, with no error and no
+warning. The `v3` and `owl` numbers here come from reruns with the window
+pinned. `bare`, `keys`, `v1`, `v2` and `v4` are all well under 4096 and were
+never affected; `v2` rerun with the window pinned gives the same verdict on all
+42 questions. The harness now prints the prompt size and warns if the window is
+unset.
+
+**Temperature zero is not bit-reproducibility.** Running the same 13 questions
+twice with identical settings gives two differences: one cosmetic, `INNER JOIN`
+against `JOIN` with identical logic, and one substantive. Running `v2` twice
+over all 42 gives 14 differently worded queries and zero verdict changes. So the
+wording moves freely and the verdicts are mostly stable, but **the noise floor is
+roughly one question in thirteen.** Any movement smaller than that, including
+`v4`'s net-zero result, is noise rather than an effect. The earlier claim in this
+README that three identical floor-test runs established determinism was wrong:
+that test used one question and short prompts, and it could not have caught
+either of these problems.
 
 **Where the documents came from.** `v1` and `v2` were written from the DDL
 foreign keys, the CSV contents and the benchmark's OWL ontology. `v3` was written
